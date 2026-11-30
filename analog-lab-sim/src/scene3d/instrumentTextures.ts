@@ -331,8 +331,8 @@ export function paintRpsFaceCanvas(
   const activeRawV = rps.ch1DisplayMode === 'CH1' ? rps.ch1Voltage : rps.ch2Voltage;
   const activeInv = rps.ch1DisplayMode === 'CH1' ? Boolean(rps.ch1Inverted) : Boolean(rps.ch2Inverted);
   const dispV = !rps.powerOn
-    ? '00.0'
-    : `${activeInv && activeRawV > 0 ? '-' : ''}${activeRawV.toFixed(1).padStart(4, '0')}`;
+    ? '00.00'
+    : `${activeInv && activeRawV > 0 ? '-' : ''}${activeRawV.toFixed(2).padStart(5, '0')}`;
   const dispA = !rps.powerOn
     ? '0.00'
     : Math.min(
@@ -346,7 +346,7 @@ export function paintRpsFaceCanvas(
   ctx.fillRect(292, 82, 106, 48);
 
   ctx.fillStyle = rps.powerOn ? '#d9f920' : '#364516';
-  ctx.font = 'bold 34px monospace';
+  ctx.font = 'bold 28px monospace';
   ctx.fillText(dispV, 215, 108);
   ctx.fillText(dispA, 345, 108);
 
@@ -370,8 +370,8 @@ export function paintRpsFaceCanvas(
 
   ctx.fillStyle = '#334155';
   ctx.font = 'bold 11px sans-serif';
-  ctx.fillText(`CH1: ${rps.ch1Voltage.toFixed(1)}V`, 72, 240);
-  ctx.fillText(`CH2: ${rps.ch2Voltage.toFixed(1)}V`, 488, 240);
+  ctx.fillText(`CH1: ${rps.ch1Inverted ? '-' : ''}${rps.ch1Voltage.toFixed(2)}V`, 72, 240);
+  ctx.fillText(`CH2: ${rps.ch2Inverted ? '-' : ''}${rps.ch2Voltage.toFixed(2)}V`, 488, 240);
   ctx.fillText(rps.trackingSplitRail ? '± SPLIT ON' : 'INDEP', 280, 240);
 }
 
