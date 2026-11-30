@@ -226,6 +226,15 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downPos = { x: 0, y: 0 };
+    let prevHovered: AnchorId | null = null;
+    let lockedOrbitForClick = false;
+
+    const updateHovered = (next: AnchorId | null) => {
+      if (next !== prevHovered) {
+        prevHovered = next;
+        setHoveredAnchor(next);
+      }
+    };
 
     const updatePointer = (ev: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -244,7 +253,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
         const jackHits = raycaster.intersectObjects(handles.jackHitMeshes, false);
         if (jackHits.length > 0) {
           const aid = jackHits[0].object.userData.anchorId as AnchorId;
-          setHoveredAnchor(aid);
+          updateHovered(aid);
           hoverRing.position.copy(getHoleWorldPos(aid));
           hoverRing.position.y += 0.05;
           hoverRing.visible = true;
@@ -258,7 +267,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
       if (bbHits.length > 0) {
         const hole = worldPointToNearestHole(bbHits[0].point);
         if (hole) {
-          setHoveredAnchor(hole);
+          updateHovered(hole);
           const pos = getHoleWorldPos(hole);
           hoverRing.position.set(pos.x, BB_TOP_Y + 0.012, pos.z);
           hoverRing.visible = true;
@@ -267,7 +276,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
         }
       }
 
-      setHoveredAnchor(null);
+      updateHovered(null);
       hoverRing.visible = false;
       renderer.domElement.style.cursor = 'grab';
     };
@@ -275,11 +284,28 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
     const onPointerDown = (ev: PointerEvent) => {
       downPos = { x: ev.clientX, y: ev.clientY };
       if (sceneRef.current) sceneRef.current.tweenTarget = null;
+      const tool = latestRef.current.activeTool;
+      if (tool.kind === 'wire' || tool.kind === 'place') {
+        updatePointer(ev);
+        raycaster.setFromCamera(pointer, camera);
+        const overJack = tool.kind === 'wire' && raycaster.intersectObjects(handles.jackHitMeshes, false).length > 0;
+        const bbHits = raycaster.intersectObject(handles.breadboardHitMesh, false);
+        const overHole = bbHits.length > 0 && worldPointToNearestHole(bbHits[0].point) !== null;
+        if (overJack || overHole) {
+          controls.enabled = false;
+          lockedOrbitForClick = true;
+        }
+      }
     };
 
     const onPointerUp = (ev: PointerEvent) => {
-      // Distinguish click from orbit drag
-      if (Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y) > 6) return;
+      const wasLocked = lockedOrbitForClick;
+      if (lockedOrbitForClick) {
+        controls.enabled = true;
+        lockedOrbitForClick = false;
+      }
+      // Distinguish click from orbit drag (allow slightly larger jitter if orbit was locked on a pin)
+      if (Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y) > (wasLocked ? 14 : 6)) return;
       updatePointer(ev);
       raycaster.setFromCamera(pointer, camera);
 
@@ -348,9 +374,17 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
       }
     };
 
+    const onPointerCancel = () => {
+      if (lockedOrbitForClick) {
+        controls.enabled = true;
+        lockedOrbitForClick = false;
+      }
+    };
+
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerCancel);
 
     const resizeObs = new ResizeObserver(() => {
       if (!container) return;
@@ -386,6 +420,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       controls.dispose();
       handles.dispose();
       renderer.dispose();
@@ -488,9 +523,9 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
 
   return (
     <div className="relative bg-slate-950 border border-slate-700 rounded-xl overflow-hidden shadow-2xl">
-      {/* Top Camera & Status HUD */}
+      {/* Top Camera Preset Bar (fixed layout, never shifts height on hover) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-900/95 border-b border-slate-800 text-xs">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <span className="flex items-center gap-1 font-bold text-emerald-400">
             <Camera className="w-3.5 h-3.5" /> Camera:
           </span>
@@ -509,30 +544,37 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] text-slate-300">
+        {activeTool.kind === 'place' && (
+          <button
+            onClick={onRotateTool}
+            className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold shrink-0"
+          >
+            Rotate (R) {activeTool.rotation}°
+          </button>
+        )}
+      </div>
+
+      {/* 3D WebGL Canvas with Non-Shifting Floating Hover Pill */}
+      <div className="relative w-full h-[540px] sm:h-[600px]">
+        <div ref={mountRef} className="w-full h-full" />
+        <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-700/80 text-[11px] font-mono backdrop-blur-sm">
           {hoveredAnchor ? (
-            <span className="font-mono bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-sky-300">
+            <span className="text-sky-300">
               {formatHoleLabel(hoveredAnchor)}
               {hoveredV && ` • DC ${hoveredV.dc.toFixed(2)}V | Vpp ${(hoveredV.max - hoveredV.min).toFixed(2)}V`}
             </span>
           ) : (
-            <span className="text-slate-400">
-              Drag to orbit • Scroll to zoom • Click any 3D instrument to open its controls
+            <span className="text-slate-400 font-sans">
+              Drag to orbit • Scroll to zoom • Click any 3D instrument to open controls
             </span>
           )}
-          {activeTool.kind === 'place' && (
-            <button
-              onClick={onRotateTool}
-              className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold"
-            >
-              Rotate (R) {activeTool.rotation}°
-            </button>
-          )}
         </div>
+        {pendingAnchor && (
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-500/70 text-[11px] font-mono text-amber-200">
+            Wiring from {formatHoleLabel(pendingAnchor)} → click destination hole or jack (Esc to cancel)
+          </div>
+        )}
       </div>
-
-      {/* 3D WebGL Canvas */}
-      <div ref={mountRef} className="w-full h-[540px] sm:h-[600px] relative" />
 
       {/* Quick Instrument Strip along bottom of 3D view */}
       <div className="bg-slate-900/95 border-t border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -562,9 +604,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
             </button>
           ))}
         </div>
-        <span className="text-[11px] text-slate-400">
-          {pendingAnchor ? `Wiring from ${formatHoleLabel(pendingAnchor)} → click destination hole or jack` : 'Shift+Click / Alt+Click holes for DMM probes'}
-        </span>
+        <span className="text-[11px] text-slate-400">Shift+Click / Alt+Click holes for DMM probes</span>
       </div>
 
       {/* Floating Tactile Instrument Popout when an instrument on the 3D table is clicked */}
