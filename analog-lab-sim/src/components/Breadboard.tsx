@@ -199,6 +199,105 @@ function computeCandidatePins(
   }
 }
 
+interface HoleMeta {
+  anchor: AnchorId;
+  row: string;
+  col: number;
+  x: number;
+  y: number;
+  strip: string;
+}
+
+const STATIC_HOLES: HoleMeta[] = [];
+const HOLES_BY_STRIP = new Map<string, HoleMeta[]>();
+for (const row of ALL_ROWS) {
+  const isRail = row.includes('+') || row.includes('-');
+  const count = isRail ? RAIL_COLS : COLS;
+  for (let col = 1; col <= count; col++) {
+    const anchor: AnchorId = `bb:${row}:${col}`;
+    const y = ROW_Y[row] ?? 100;
+    const x = isRail ? getRailX(col) : LEFT_PAD + (col - 1) * PITCH;
+    const strip = getStripKey(anchor);
+    const meta: HoleMeta = { anchor, row, col, x, y, strip };
+    STATIC_HOLES.push(meta);
+    const arr = HOLES_BY_STRIP.get(strip);
+    if (arr) arr.push(meta);
+    else HOLES_BY_STRIP.set(strip, [meta]);
+  }
+}
+
+function findNearestBbHole(x: number, y: number): AnchorId | null {
+  if (x < 18 || x > 988 || y < 12 || y > 326) return null;
+  let best: AnchorId | null = null;
+  let bestD2 = 81; // 9px radius
+  for (const h of STATIC_HOLES) {
+    const dx = x - h.x;
+    const dy = y - h.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = h.anchor;
+    }
+  }
+  return best;
+}
+
+const StaticBreadboardBase = React.memo(() => (
+  <g>
+    {/* Breadboard ABS Plastic Base */}
+    <rect x={10} y={4} width={985} height={330} rx={12} fill="#f4f1ea" stroke="#cbd5e1" strokeWidth={2} />
+    {/* Center DIP trench */}
+    <rect x={28} y={161} width={950} height={14} rx={2} fill="#e2ddd3" stroke="#d1cbc0" strokeWidth={1} />
+
+    {/* Power Rail Stripes */}
+    <line x1={38} y1={14} x2={966} y2={14} stroke="#ef4444" strokeWidth={2} />
+    <line x1={38} y1={52} x2={966} y2={52} stroke="#3b82f6" strokeWidth={2} />
+    <line x1={38} y1={284} x2={966} y2={284} stroke="#ef4444" strokeWidth={2} />
+    <line x1={38} y1={322} x2={966} y2={322} stroke="#3b82f6" strokeWidth={2} />
+
+    <text x={22} y={28} fontSize={12} fontWeight="bold" fill="#ef4444">+</text>
+    <text x={23} y={46} fontSize={12} fontWeight="bold" fill="#3b82f6">−</text>
+    <text x={22} y={298} fontSize={12} fontWeight="bold" fill="#ef4444">+</text>
+    <text x={23} y={316} fontSize={12} fontWeight="bold" fill="#3b82f6">−</text>
+
+    {/* Row Letters */}
+    {['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((r) => (
+      <text key={r} x={22} y={ROW_Y[r] + 3.5} fontSize={10} fontFamily="monospace" fill="#64748b" fontWeight="bold">
+        {r}
+      </text>
+    ))}
+
+    {/* Column Numbers */}
+    {Array.from({ length: COLS }, (_, i) => i + 1).map((c) =>
+      c === 1 || c % 5 === 0 ? (
+        <g key={c}>
+          <text x={LEFT_PAD + (c - 1) * PITCH} y={66} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fill="#64748b">
+            {c}
+          </text>
+          <text x={LEFT_PAD + (c - 1) * PITCH} y={274} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fill="#64748b">
+            {c}
+          </text>
+        </g>
+      ) : null
+    )}
+
+    {/* 660 Static Hole Sockets */}
+    {STATIC_HOLES.map((h) => (
+      <rect
+        key={h.anchor}
+        x={h.x - 3.2}
+        y={h.y - 3.2}
+        width={6.4}
+        height={6.4}
+        rx={1.2}
+        fill="#1e293b"
+        stroke="#94a3b8"
+        strokeWidth={0.5}
+      />
+    ))}
+  </g>
+));
+
 export const Breadboard: React.FC<BreadboardProps> = ({
   components,
   activeTool,
@@ -471,6 +570,7 @@ export const Breadboard: React.FC<BreadboardProps> = ({
       <svg
         viewBox="0 -48 1055 432"
         className="w-full select-none"
+        style={{ cursor: activeTool.kind === 'select' ? 'default' : 'crosshair' }}
         onMouseMove={(e) => {
           const svg = e.currentTarget;
           const pt = svg.createSVGPoint();
@@ -479,10 +579,32 @@ export const Breadboard: React.FC<BreadboardProps> = ({
           const ctm = svg.getScreenCTM();
           if (ctm) {
             const loc = pt.matrixTransform(ctm.inverse());
-            setCursorPos({ x: loc.x, y: loc.y });
+            if (activeTool.kind === 'wire' && pendingAnchor) {
+              setCursorPos({ x: loc.x, y: loc.y });
+            }
+            const nearest = findNearestBbHole(loc.x, loc.y);
+            if (nearest !== hoveredHole) {
+              setHoveredHole(nearest);
+            }
           }
         }}
-        onClick={() => {
+        onMouseLeave={() => {
+          if (hoveredHole !== null) setHoveredHole(null);
+        }}
+        onClick={(e) => {
+          const svg = e.currentTarget;
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const ctm = svg.getScreenCTM();
+          if (ctm) {
+            const loc = pt.matrixTransform(ctm.inverse());
+            const nearest = findNearestBbHole(loc.x, loc.y);
+            if (nearest) {
+              handleHoleClick(nearest, e);
+              return;
+            }
+          }
           if (activeTool.kind === 'select') onSelectComponent(null);
         }}
       >
@@ -497,9 +619,6 @@ export const Breadboard: React.FC<BreadboardProps> = ({
             <stop offset="65%" stopColor="#d8b4fe" />
             <stop offset="100%" stopColor="#7e22ce" />
           </radialGradient>
-          <filter id="wireShadow" x="-10%" y="-10%" width="120%" height="120%">
-            <feDropShadow dx="0" dy="2" stdDeviation="1.5" floodOpacity="0.45" />
-          </filter>
         </defs>
 
         {/* Top Instrument Patch Dock */}
@@ -531,89 +650,32 @@ export const Breadboard: React.FC<BreadboardProps> = ({
           );
         })}
 
-        {/* Breadboard ABS Plastic Base */}
-        <rect x={10} y={4} width={985} height={330} rx={12} fill="#f4f1ea" stroke="#cbd5e1" strokeWidth={2} />
-        {/* Center DIP trench */}
-        <rect x={28} y={161} width={950} height={14} rx={2} fill="#e2ddd3" stroke="#d1cbc0" strokeWidth={1} />
+        <StaticBreadboardBase />
 
-        {/* Power Rail Stripes */}
-        <line x1={38} y1={14} x2={966} y2={14} stroke="#ef4444" strokeWidth={2} />
-        <line x1={38} y1={52} x2={966} y2={52} stroke="#3b82f6" strokeWidth={2} />
-        <line x1={38} y1={284} x2={966} y2={284} stroke="#ef4444" strokeWidth={2} />
-        <line x1={38} y1={322} x2={966} y2={322} stroke="#3b82f6" strokeWidth={2} />
-
-        <text x={22} y={28} fontSize={12} fontWeight="bold" fill="#ef4444">+</text>
-        <text x={23} y={46} fontSize={12} fontWeight="bold" fill="#3b82f6">−</text>
-        <text x={22} y={298} fontSize={12} fontWeight="bold" fill="#ef4444">+</text>
-        <text x={23} y={316} fontSize={12} fontWeight="bold" fill="#3b82f6">−</text>
-
-        {/* Row Letters */}
-        {['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((r) => (
-          <text key={r} x={22} y={ROW_Y[r] + 3.5} fontSize={10} fontFamily="monospace" fill="#64748b" fontWeight="bold">
-            {r}
-          </text>
-        ))}
-
-        {/* Column Numbers */}
-        {Array.from({ length: COLS }, (_, i) => i + 1).map((c) =>
-          c === 1 || c % 5 === 0 ? (
-            <g key={c}>
-              <text x={LEFT_PAD + (c - 1) * PITCH} y={66} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fill="#64748b">
-                {c}
-              </text>
-              <text x={LEFT_PAD + (c - 1) * PITCH} y={274} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fill="#64748b">
-                {c}
-              </text>
-            </g>
-          ) : null
-        )}
-
-        {/* Breadboard Holes */}
-        {ALL_ROWS.map((row) => {
-          const isRail = row.includes('+') || row.includes('-');
-          const count = isRail ? RAIL_COLS : COLS;
-          return Array.from({ length: count }, (_, i) => {
-            const col = i + 1;
-            const anchor: AnchorId = `bb:${row}:${col}`;
-            const { x, y } = getAnchorXY(anchor);
-            const strip = getStripKey(anchor);
-            const isHighlighted = hoveredStrip === strip;
-            const isPending = pendingAnchor === anchor;
-            const isGhostPin = ghostPins?.includes(anchor);
-
-            return (
-              <g
-                key={anchor}
-                style={{ cursor: activeTool.kind === 'select' ? 'default' : 'crosshair' }}
-                onMouseEnter={() => setHoveredHole(anchor)}
-                onMouseLeave={() => setHoveredHole(null)}
-                onClick={(e) => handleHoleClick(anchor, e)}
-              >
-                {/* Invisible bigger hit target */}
-                <rect x={x - 7} y={y - 7} width={14} height={14} fill="transparent" />
-                {isHighlighted && (
-                  <circle cx={x} cy={y} r={6.5} fill="rgba(56, 189, 248, 0.35)" />
-                )}
-                {isGhostPin && (
-                  <circle cx={x} cy={y} r={6.5} fill="rgba(34, 197, 94, 0.45)" stroke="#16a34a" strokeWidth={1.5} />
-                )}
-                {isPending && (
-                  <circle cx={x} cy={y} r={7} fill="none" stroke="#eab308" strokeWidth={2} />
-                )}
-                <rect
-                  x={x - 3.2}
-                  y={y - 3.2}
-                  width={6.4}
-                  height={6.4}
-                  rx={1.2}
-                  fill="#1e293b"
-                  stroke="#94a3b8"
-                  strokeWidth={0.5}
-                />
-              </g>
-            );
-          });
+        {/* Lightweight Highlight Overlay for Active Strip, Ghost Pins, and Pending Wire */}
+        {hoveredStrip &&
+          (HOLES_BY_STRIP.get(hoveredStrip) ?? []).map((h) => (
+            <circle key={`hl_${h.anchor}`} cx={h.x} cy={h.y} r={6.5} fill="rgba(56, 189, 248, 0.35)" pointerEvents="none" />
+          ))}
+        {ghostPins?.map((pin) => {
+          const p = getAnchorXY(pin);
+          return (
+            <circle
+              key={`gh_${pin}`}
+              cx={p.x}
+              cy={p.y}
+              r={6.5}
+              fill="rgba(34, 197, 94, 0.45)"
+              stroke="#16a34a"
+              strokeWidth={1.5}
+              pointerEvents="none"
+            />
+          );
         })}
+        {pendingAnchor && pendingAnchor.startsWith('bb:') && (() => {
+          const p = getAnchorXY(pendingAnchor);
+          return <circle cx={p.x} cy={p.y} r={7} fill="none" stroke="#eab308" strokeWidth={2} pointerEvents="none" />;
+        })()}
 
         {/* Bottom Ammeter Dock */}
         <rect x={210} y={342} width={540} height={36} rx={8} fill="#0f172a" stroke="#334155" />
@@ -659,7 +721,6 @@ export const Breadboard: React.FC<BreadboardProps> = ({
           return (
             <g
               key={wire.id}
-              filter="url(#wireShadow)"
               style={{ cursor: 'pointer' }}
               onClick={(e) => {
                 e.stopPropagation();

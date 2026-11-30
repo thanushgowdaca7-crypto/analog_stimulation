@@ -137,6 +137,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
     hoverRing: THREE.Mesh;
     pendingRing: THREE.Mesh;
     tweenTarget: { pos: THREE.Vector3; look: THREE.Vector3 } | null;
+    requestRender: () => void;
   } | null>(null);
 
   // Initialize Three.js WebGL scene once
@@ -155,7 +156,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -177,7 +178,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
     const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.8);
     keyLight.position.set(4, 12, 8);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.left = -12;
     keyLight.shadow.camera.right = 12;
     keyLight.shadow.camera.top = 10;
@@ -210,6 +211,37 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
     pendingRing.visible = false;
     scene.add(pendingRing);
 
+    let rafId = 0;
+    let renderScheduled = false;
+    const renderLoop = () => {
+      renderScheduled = false;
+      const ref = sceneRef.current;
+      let keepGoing = false;
+      if (ref?.tweenTarget) {
+        camera.position.lerp(ref.tweenTarget.pos, 0.14);
+        controls.target.lerp(ref.tweenTarget.look, 0.14);
+        if (camera.position.distanceTo(ref.tweenTarget.pos) < 0.04) {
+          ref.tweenTarget = null;
+        } else {
+          keepGoing = true;
+        }
+      }
+      if (controls.update()) {
+        keepGoing = true;
+      }
+      renderer.render(scene, camera);
+      if (keepGoing) {
+        scheduleRender();
+      }
+    };
+
+    const scheduleRender = () => {
+      if (!renderScheduled) {
+        renderScheduled = true;
+        rafId = requestAnimationFrame(renderLoop);
+      }
+    };
+
     sceneRef.current = {
       scene,
       camera,
@@ -220,7 +252,11 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
       hoverRing,
       pendingRing,
       tweenTarget: null,
+      requestRender: scheduleRender,
     };
+
+    const onControlsChange = () => scheduleRender();
+    controls.addEventListener('change', onControlsChange);
 
     // Raycasting
     const raycaster = new THREE.Raycaster();
@@ -258,6 +294,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
           hoverRing.position.y += 0.05;
           hoverRing.visible = true;
           renderer.domElement.style.cursor = 'crosshair';
+          scheduleRender();
           return;
         }
       }
@@ -272,12 +309,16 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
           hoverRing.position.set(pos.x, BB_TOP_Y + 0.012, pos.z);
           hoverRing.visible = true;
           renderer.domElement.style.cursor = tool.kind === 'select' ? 'pointer' : 'crosshair';
+          scheduleRender();
           return;
         }
       }
 
       updateHovered(null);
-      hoverRing.visible = false;
+      if (hoverRing.visible) {
+        hoverRing.visible = false;
+        scheduleRender();
+      }
       renderer.domElement.style.cursor = 'grab';
     };
 
@@ -394,28 +435,17 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
+        scheduleRender();
       }
     });
     resizeObs.observe(container);
 
-    let rafId = 0;
-    const animate = () => {
-      rafId = requestAnimationFrame(animate);
-      const ref = sceneRef.current;
-      if (ref?.tweenTarget) {
-        camera.position.lerp(ref.tweenTarget.pos, 0.12);
-        controls.target.lerp(ref.tweenTarget.look, 0.12);
-        if (camera.position.distanceTo(ref.tweenTarget.pos) < 0.04) {
-          ref.tweenTarget = null;
-        }
-      }
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    animate();
+    // Initial render
+    scheduleRender();
 
     return () => {
       cancelAnimationFrame(rafId);
+      controls.removeEventListener('change', onControlsChange);
       resizeObs.disconnect();
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
@@ -441,6 +471,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
     for (const c of components) {
       ref.compGroup.add(buildComponentMesh(c, { isSelected: c.id === selectedId }));
     }
+    ref.requestRender();
   }, [components, selectedId]);
 
   // Sync 3D ghost placement preview & pending wire ring
@@ -477,6 +508,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
     } else {
       ref.pendingRing.visible = false;
     }
+    ref.requestRender();
   }, [activeTool, hoveredAnchor, pendingAnchor]);
 
   // Sync live CanvasTextures on 3D CRO, RPS, DMM, SigGen, DRB, Ammeters
@@ -502,6 +534,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
 
     paintAmmetersCanvas(h.ammCanvas, simResult);
     h.ammTex.needsUpdate = true;
+    ref.requestRender();
   }, [cro, rps, dmm, sigGen, drb, simResult]);
 
   const moveCamera = (presetId: CameraPresetId) => {
@@ -513,6 +546,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
       pos: new THREE.Vector3(...p.pos),
       look: new THREE.Vector3(...p.target),
     };
+    ref.requestRender();
   };
 
   const hoveredStrip = hoveredAnchor ? getStripKey(hoveredAnchor) : null;
@@ -555,9 +589,9 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
       </div>
 
       {/* 3D WebGL Canvas with Non-Shifting Floating Hover Pill */}
-      <div className="relative w-full h-[540px] sm:h-[600px]">
+      <div className="relative w-full h-[540px] sm:h-[600px] [contain:layout_paint]">
         <div ref={mountRef} className="w-full h-full" />
-        <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-700/80 text-[11px] font-mono backdrop-blur-sm">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-slate-700/80 text-[11px] font-mono">
           {hoveredAnchor ? (
             <span className="text-sky-300">
               {formatHoleLabel(hoveredAnchor)}
@@ -609,7 +643,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
 
       {/* Floating Tactile Instrument Popout when an instrument on the 3D table is clicked */}
       {focusedInstrument && (
-        <div className="absolute top-12 right-3 w-[94%] sm:w-[560px] max-h-[500px] overflow-y-auto bg-slate-950/95 backdrop-blur border-2 border-amber-500/70 rounded-xl p-3 shadow-2xl z-10">
+        <div className="absolute top-12 right-3 w-[94%] sm:w-[560px] max-h-[500px] overflow-y-auto bg-slate-950 border-2 border-amber-500/70 rounded-xl p-3 shadow-2xl z-10">
           <div className="flex items-center justify-between mb-2 pb-1 border-b border-slate-800">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
               Equipment Controls — {focusedInstrument.toUpperCase()}
