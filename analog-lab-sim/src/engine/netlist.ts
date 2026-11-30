@@ -87,7 +87,6 @@ export function buildNetlist(
     'inst:RPS_CH1_NEG',
     'inst:RPS_CH2_POS',
     'inst:RPS_CH2_NEG',
-    'inst:RPS_GND',
     'inst:SIG_POS',
     'inst:SIG_GND',
     'inst:XFMR_A',
@@ -112,7 +111,6 @@ export function buildNetlist(
 
   if (options?.rpsSplitRail) {
     uf.union('inst:RPS_CH1_NEG', 'inst:RPS_CH2_POS');
-    uf.union('inst:RPS_CH1_NEG', 'inst:RPS_GND');
   }
 
   // Always unify instrument chassis grounds when CRO_GND / SIG_GND / RPS_GND are tied,
@@ -168,7 +166,7 @@ export function buildNetlist(
   };
 
   let groundNode = -1;
-  const candidates = ['inst:CRO_GND', 'inst:SIG_GND', 'inst:RPS_GND', 'inst:XFMR_B', 'inst:RPS_CH1_NEG'];
+  const candidates = ['inst:CRO_GND', 'inst:SIG_GND', 'inst:XFMR_B', 'inst:RPS_CH1_NEG'];
   for (const cand of candidates) {
     const id = ensureId(cand);
     if (hasOtherConnections(id, cand)) {

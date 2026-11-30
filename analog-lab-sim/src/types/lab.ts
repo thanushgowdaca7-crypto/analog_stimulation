@@ -17,7 +17,6 @@ export type InstrumentTerminalId =
   | 'RPS_CH1_NEG'
   | 'RPS_CH2_POS'
   | 'RPS_CH2_NEG'
-  | 'RPS_GND'
   | 'SIG_POS'
   | 'SIG_GND'
   | 'XFMR_A'

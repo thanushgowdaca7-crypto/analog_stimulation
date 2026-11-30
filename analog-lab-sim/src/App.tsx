@@ -22,6 +22,7 @@ import { PowerSupply } from './components/PowerSupply';
 import { Multimeter } from './components/Multimeter';
 import { BenchSources } from './components/BenchSources';
 import { LabManualPanel } from './components/LabManualPanel';
+import { AmmetersPanel } from './components/AmmetersPanel';
 
 const DEFAULT_RPS: RpsState = {
   powerOn: true,
@@ -462,6 +463,8 @@ export function App() {
               setDrb={setDrb}
               simResult={simResult}
             />
+
+            <AmmetersPanel simResult={simResult} rps={rps} drb={drb} />
           </div>
         </div>
 

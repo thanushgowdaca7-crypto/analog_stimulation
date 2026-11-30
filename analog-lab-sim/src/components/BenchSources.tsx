@@ -20,7 +20,6 @@ export const BenchSources: React.FC<BenchSourcesProps> = ({
   setTransformer,
   drb,
   setDrb,
-  simResult,
 }) => {
   const drbTotal =
     drb.dials[0] * 10000 + drb.dials[1] * 1000 + drb.dials[2] * 100 + drb.dials[3] * 10 + drb.dials[4];
@@ -206,28 +205,6 @@ export const BenchSources: React.FC<BenchSourcesProps> = ({
                 {v >= 1000 ? `${v / 1000}k` : `${v}Ω`}
               </button>
             ))}
-          </div>
-        </div>
-      </div>
-
-      {/* PANEL AMMETERS (Exp 6 & Exp 8) */}
-      <div className="bg-slate-900 border border-slate-700 rounded-xl p-2.5 grid grid-cols-3 gap-2 text-center">
-        <div className="bg-slate-950 border border-orange-800/60 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-orange-400">DC mA1 (IDCnpn / ILoad)</div>
-          <div className="font-mono text-lg font-black text-orange-300">
-            {Math.abs(simResult.ammeter1DcMa).toFixed(1)} <span className="text-xs">mA</span>
-          </div>
-        </div>
-        <div className="bg-slate-950 border border-purple-800/60 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-purple-400">DC mA2 (IDCpnp)</div>
-          <div className="font-mono text-lg font-black text-purple-300">
-            {Math.abs(simResult.ammeter2DcMa).toFixed(1)} <span className="text-xs">mA</span>
-          </div>
-        </div>
-        <div className="bg-slate-950 border border-cyan-800/60 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-cyan-400">AC mA (IRMS Load)</div>
-          <div className="font-mono text-lg font-black text-cyan-300">
-            {simResult.ammeterAcMa.toFixed(1)} <span className="text-xs">mA</span>
           </div>
         </div>
       </div>

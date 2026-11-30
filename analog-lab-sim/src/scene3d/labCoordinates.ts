@@ -64,10 +64,9 @@ export const INSTRUMENT_JACK_WORLD: Record<InstrumentTerminalId, THREE.Vector3> 
   CRO_CH2: localToWorld(BENCH_POSITIONS.cro, BENCH_POSITIONS.croRotY, 0.75, 0.48, 1.98),
   CRO_GND: localToWorld(BENCH_POSITIONS.cro, BENCH_POSITIONS.croRotY, 0.0, 0.42, 1.98),
 
-  // SS LAB RPS front-bottom binding posts (local z = +1.58)
+  // SS LAB RPS front-bottom 4 binding posts (+ - and + -)
   RPS_CH1_POS: localToWorld(BENCH_POSITIONS.rps, BENCH_POSITIONS.rpsRotY, -1.45, 0.42, 1.58),
   RPS_CH1_NEG: localToWorld(BENCH_POSITIONS.rps, BENCH_POSITIONS.rpsRotY, -0.95, 0.42, 1.58),
-  RPS_GND: localToWorld(BENCH_POSITIONS.rps, BENCH_POSITIONS.rpsRotY, 0.0, 0.42, 1.58),
   RPS_CH2_POS: localToWorld(BENCH_POSITIONS.rps, BENCH_POSITIONS.rpsRotY, 0.95, 0.42, 1.58),
   RPS_CH2_NEG: localToWorld(BENCH_POSITIONS.rps, BENCH_POSITIONS.rpsRotY, 1.45, 0.42, 1.58),
 

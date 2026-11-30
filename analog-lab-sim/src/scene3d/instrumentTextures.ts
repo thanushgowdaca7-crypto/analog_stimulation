@@ -500,24 +500,32 @@ export function paintAmmetersCanvas(canvas: HTMLCanvasElement, simResult: Circui
   ctx.strokeRect(4, 4, W - 8, H - 8);
 
   const cards = [
-    { label: 'DC mA1', val: `${Math.abs(simResult.ammeter1DcMa).toFixed(1)}mA`, color: '#fb923c' },
-    { label: 'DC mA2', val: `${Math.abs(simResult.ammeter2DcMa).toFixed(1)}mA`, color: '#c084fc' },
-    { label: 'AC mA', val: `${simResult.ammeterAcMa.toFixed(1)}mA`, color: '#22d3ee' },
+    { label: '0-200mA DC1', sub: 'IDCnpn', val: `${Math.abs(simResult.ammeter1DcMa).toFixed(1)}mA`, color: '#fb923c' },
+    { label: '0-200mA DC2', sub: 'IDCpnp', val: `${Math.abs(simResult.ammeter2DcMa).toFixed(1)}mA`, color: '#c084fc' },
+    { label: '0-200mA AC', sub: 'IRMS', val: `${simResult.ammeterAcMa.toFixed(1)}mA`, color: '#22d3ee' },
   ];
 
   cards.forEach((c, i) => {
     const x = 14 + i * 164;
     ctx.fillStyle = '#020617';
-    ctx.fillRect(x, 16, 150, H - 32);
+    ctx.fillRect(x, 12, 150, H - 46);
     ctx.strokeStyle = c.color;
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, 16, 150, H - 32);
+    ctx.strokeRect(x, 12, 150, H - 46);
     ctx.fillStyle = c.color;
-    ctx.font = 'bold 14px sans-serif';
+    ctx.font = 'bold 13px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(c.label, x + 75, 42);
+    ctx.fillText(c.label, x + 75, 34);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(c.sub, x + 75, 52);
+    ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 24px monospace';
-    ctx.fillText(c.val, x + 75, 86);
+    ctx.fillText(c.val, x + 75, 92);
   });
+  ctx.fillStyle = '#a3e635';
+  ctx.font = 'bold 13px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`Vo(RMS): ${simResult.drbVoltageRms.toFixed(2)}V   |   Po(ac): ${(simResult.ammeterAcMa * simResult.drbVoltageRms).toFixed(1)} mW`, W / 2, H - 14);
   ctx.textAlign = 'left';
 }

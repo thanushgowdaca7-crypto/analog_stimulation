@@ -426,8 +426,9 @@ export const PRESET_CIRCUITS: PresetCircuit[] = [
       { id: 'w_vee1', type: 'wire', pins: ['inst:RPS_CH2_NEG', 'bb:bot+:16'], value: 0, rotation: 0, label: 'Wvee', color: '#a855f7' },
       { id: 'w_am2n', type: 'wire', pins: ['bb:bot+:20', 'inst:AMM2_NEG'], value: 0, rotation: 0, label: 'Wa2-', color: '#a855f7' },
       { id: 'w_am2p', type: 'wire', pins: ['inst:AMM2_POS', 'bb:j:20'], value: 0, rotation: 0, label: 'Wa2+', color: '#a855f7' },
-      // Common Ground rail (bot-) tied to RPS Split Ground & SigGen GND & CRO GND
-      { id: 'w_rgnd', type: 'wire', pins: ['inst:RPS_GND', 'bb:bot-:16'], value: 0, rotation: 0, label: 'Wgnd', color: '#1e293b' },
+      // Common Ground rail (bot-) tied to CH1- (- of VCC) & CH2+ (+ of VEE) & SigGen GND & CRO GND
+      { id: 'w_rgnd1', type: 'wire', pins: ['inst:RPS_CH1_NEG', 'bb:bot-:16'], value: 0, rotation: 0, label: 'Wg1', color: '#1e293b' },
+      { id: 'w_rgnd2', type: 'wire', pins: ['inst:RPS_CH2_POS', 'bb:bot-:18'], value: 0, rotation: 0, label: 'Wg2', color: '#1e293b' },
       // Signal Generator Vi -> Bases (col 22)
       { id: 'w_sig1', type: 'wire', pins: ['inst:SIG_POS', 'bb:a:22'], value: 0, rotation: 0, label: 'Wvi', color: '#eab308' },
       { id: 'w_sig2', type: 'wire', pins: ['inst:SIG_GND', 'bb:bot-:22'], value: 0, rotation: 0, label: 'Wvig', color: '#1e293b' },

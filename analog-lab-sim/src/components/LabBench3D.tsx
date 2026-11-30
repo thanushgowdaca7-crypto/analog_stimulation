@@ -37,6 +37,7 @@ import { Oscilloscope } from './Oscilloscope';
 import { PowerSupply } from './PowerSupply';
 import { Multimeter } from './Multimeter';
 import { BenchSources } from './BenchSources';
+import { AmmetersPanel } from './AmmetersPanel';
 
 interface LabBench3DProps {
   components: PlacedComponent[];
@@ -63,7 +64,7 @@ interface LabBench3DProps {
   onRotateTool: () => void;
 }
 
-type CameraPresetId = 'overview' | 'breadboard' | 'cro' | 'rps' | 'dmm' | 'drb';
+type CameraPresetId = 'overview' | 'breadboard' | 'cro' | 'rps' | 'dmm' | 'drb' | 'ammeters';
 
 const CAMERA_PRESETS: Record<CameraPresetId, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
   overview: { label: 'Bench Overview', pos: [-0.2, 8.2, 12.2], target: [-0.35, 0.6, 0.3] },
@@ -72,6 +73,7 @@ const CAMERA_PRESETS: Record<CameraPresetId, { label: string; pos: [number, numb
   rps: { label: 'SS LAB RPS', pos: [0.35, 2.1, 1.8], target: [0.35, 1.15, -2.0] },
   dmm: { label: 'DT9205A DMM', pos: [5.4, 2.8, 5.1], target: [5.65, 0.65, 2.15] },
   drb: { label: 'DRB & Xfmr', pos: [-5.8, 4.0, 4.8], target: [-6.6, 0.7, 0.8] },
+  ammeters: { label: 'Ammeters', pos: [-4.6, 3.0, 6.2], target: [-5.8, 0.55, 3.85] },
 };
 
 export const LabBench3D: React.FC<LabBench3DProps> = ({
@@ -540,6 +542,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
             [
               { id: 'cro', label: 'CRO Oscilloscope' },
               { id: 'rps', label: 'SS LAB SRPS-30V-1A' },
+              { id: 'ammeters', label: 'Ammeters & Output (2 DC + 1 AC)' },
               { id: 'dmm', label: 'DT9205A Multimeter' },
               { id: 'sigGen', label: 'Signal Generator' },
               { id: 'drb', label: 'DRB Decade Box' },
@@ -581,10 +584,10 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
           {focusedInstrument === 'cro' && <Oscilloscope cro={cro} setCro={setCro} simResult={simResult} />}
           {focusedInstrument === 'rps' && <PowerSupply rps={rps} setRps={setRps} simResult={simResult} />}
           {focusedInstrument === 'dmm' && <Multimeter dmm={dmm} setDmm={setDmm} simResult={simResult} />}
+          {focusedInstrument === 'ammeters' && <AmmetersPanel simResult={simResult} rps={rps} drb={drb} />}
           {(focusedInstrument === 'sigGen' ||
             focusedInstrument === 'drb' ||
-            focusedInstrument === 'xfmr' ||
-            focusedInstrument === 'ammeters') && (
+            focusedInstrument === 'xfmr') && (
             <BenchSources
               sigGen={sigGen}
               setSigGen={setSigGen}

@@ -209,12 +209,8 @@ export const PowerSupply: React.FC<PowerSupplyProps> = ({ rps, setRps, simResult
             </div>
           </div>
 
-          {/* Center Green GND Binding Post */}
-          <div className="flex flex-col items-center">
-            <div className="w-6 h-6 rounded-full bg-emerald-600 border-2 border-emerald-900 flex items-center justify-center">
-              <div className="w-2.5 h-2.5 rounded-full bg-black" />
-            </div>
-            <span className="text-[9px] font-bold text-slate-700">GND</span>
+          <div className="text-[9px] font-bold text-slate-600 text-center">
+            4-TERMINAL OUTPUT: CH1 (+ / −) &amp; CH2 (+ / −)
           </div>
         </div>
 
