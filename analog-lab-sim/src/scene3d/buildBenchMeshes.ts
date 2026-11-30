@@ -392,6 +392,8 @@ export function buildLabBench(scene: THREE.Scene): BenchSceneHandles {
     AMM1_NEG: 0x18181b,
     AMM2_POS: 0xef4444,
     AMM2_NEG: 0x18181b,
+    AMM_AC_POS: 0x06b6d4,
+    AMM_AC_NEG: 0x0e7490,
   };
 
   for (const [tid, pos] of Object.entries(INSTRUMENT_JACK_WORLD) as [InstrumentTerminalId, THREE.Vector3][]) {

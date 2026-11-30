@@ -79,15 +79,15 @@ export const AmmetersPanel: React.FC<AmmetersPanelProps> = ({ simResult, rps, dr
       <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-            DC Ammeters &amp; Output Calculations (2 DC + DMM AC)
+            Bench Ammeters &amp; Output Calculations (2 DC + 1 AC)
           </h3>
           <p className="text-[10px] text-slate-400">
-            2 × (0–200 mA DC, +Red / −Black) for IDCnpn &amp; IDCpnp • DT9205A Multimeter (200mA~) for Load IRMS
+            2 × (0–200 mA DC, +Red / −Black) for IDCnpn &amp; IDCpnp • 1 × (0–200 mA AC) for IRMS • DT9205A (20V~) for Vo (RMS)
           </p>
         </div>
       </div>
 
-      {/* 2 DC Ammeters + Multimeter AC Ammeter Readout */}
+      {/* 3 Physical Ammeters */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <MeterCard
           title="DC Ammeter 1 (IDCnpn)"
@@ -106,12 +106,12 @@ export const AmmetersPanel: React.FC<AmmetersPanelProps> = ({ simResult, rps, dr
           barColor="#ef4444"
         />
         <MeterCard
-          title="Multimeter AC (IRMS)"
-          rangeLabel="DT9205A 200mA~"
-          terminals="+Red (DMM+) / −Blk (COM)"
+          title="AC Ammeter (IRMS)"
+          rangeLabel="0–200 mA AC"
+          terminals="AC mA+ / AC mA-"
           valueMa={iRmsMa}
-          accentClass="text-amber-300"
-          barColor="#eab308"
+          accentClass="text-cyan-400"
+          barColor="#06b6d4"
         />
       </div>
 

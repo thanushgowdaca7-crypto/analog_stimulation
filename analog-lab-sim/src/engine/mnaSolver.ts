@@ -280,6 +280,10 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
   const amm2B = getIdx('inst:AMM2_NEG');
   if (amm2A !== amm2B) resistors.push({ a: amm2A, b: amm2B, g: 10 });
 
+  const ammAcA = getIdx('inst:AMM_AC_POS');
+  const ammAcB = getIdx('inst:AMM_AC_NEG');
+  if (ammAcA !== ammAcB) resistors.push({ a: ammAcA, b: ammAcB, g: 10 });
+
   // DMM in Ammeter mode acts as 0.1 ohm shunt between DMM_POS & DMM_COM
   const dmmP = getIdx('inst:DMM_POS');
   const dmmC = getIdx('inst:DMM_COM');
@@ -620,7 +624,10 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
       if (amm2A !== amm2B) {
         amm2Sum += (getV(amm2A, V) - getV(amm2B, V)) * 10 * 1000; // mA
       }
-      if (dmm.mode === 'ACA_200m' && dmmP !== dmmC) {
+      if (ammAcA !== ammAcB) {
+        const iAc = (getV(ammAcA, V) - getV(ammAcB, V)) * 10 * 1000;
+        ammAcSqSum += iAc * iAc;
+      } else if (dmm.mode === 'ACA_200m' && dmmP !== dmmC) {
         const iAc = (getV(dmmP, V) - getV(dmmC, V)) * 10 * 1000;
         ammAcSqSum += iAc * iAc;
       }

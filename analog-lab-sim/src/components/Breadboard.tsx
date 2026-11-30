@@ -71,12 +71,14 @@ export const BENCH_TERMINALS: { id: InstrumentTerminalId; label: string; color: 
   { id: 'DMM_COM', label: 'DMM COM', color: '#334155', x: 1006, y: -28 },
 ];
 
-// Bottom dock for 2 DC Ammeters (Red = +, Black = -)
+// Bottom dock for 2 DC Ammeters (Red = +, Black = -) + 1 AC Ammeter
 export const METER_TERMINALS: { id: InstrumentTerminalId; label: string; color: string; x: number; y: number }[] = [
-  { id: 'AMM1_POS', label: 'DC mA1 +', color: '#ef4444', x: 320, y: 362 },
-  { id: 'AMM1_NEG', label: 'DC mA1 -', color: '#18181b', x: 400, y: 362 },
-  { id: 'AMM2_POS', label: 'DC mA2 +', color: '#ef4444', x: 540, y: 362 },
-  { id: 'AMM2_NEG', label: 'DC mA2 -', color: '#18181b', x: 620, y: 362 },
+  { id: 'AMM1_POS', label: 'DC mA1 +', color: '#ef4444', x: 260, y: 362 },
+  { id: 'AMM1_NEG', label: 'DC mA1 -', color: '#18181b', x: 340, y: 362 },
+  { id: 'AMM2_POS', label: 'DC mA2 +', color: '#ef4444', x: 440, y: 362 },
+  { id: 'AMM2_NEG', label: 'DC mA2 -', color: '#18181b', x: 520, y: 362 },
+  { id: 'AMM_AC_POS', label: 'AC mA +', color: '#06b6d4', x: 620, y: 362 },
+  { id: 'AMM_AC_NEG', label: 'AC mA -', color: '#0e7490', x: 700, y: 362 },
 ];
 
 function getRailX(col: number): number {

@@ -584,7 +584,7 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
             [
               { id: 'cro', label: 'CRO Oscilloscope' },
               { id: 'rps', label: 'SS LAB SRPS-30V-1A' },
-              { id: 'ammeters', label: 'DC Ammeters & Output' },
+              { id: 'ammeters', label: 'Ammeters & Output (2 DC + 1 AC)' },
               { id: 'dmm', label: 'DT9205A Multimeter' },
               { id: 'sigGen', label: 'Signal Generator' },
               { id: 'drb', label: 'DRB Decade Box' },

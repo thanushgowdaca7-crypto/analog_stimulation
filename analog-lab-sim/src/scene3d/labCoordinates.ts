@@ -86,11 +86,13 @@ export const INSTRUMENT_JACK_WORLD: Record<InstrumentTerminalId, THREE.Vector3> 
   DMM_POS: localToWorld(BENCH_POSITIONS.dmm, BENCH_POSITIONS.dmmRotY, 0.42, 0.34, 0.82),
   DMM_COM: localToWorld(BENCH_POSITIONS.dmm, BENCH_POSITIONS.dmmRotY, 0.14, 0.34, 0.82),
 
-  // Panel 2 DC Ammeters Pod binding posts (+ Red, - Black)
-  AMM1_POS: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, -0.92, 0.42, 0.72),
-  AMM1_NEG: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, -0.42, 0.42, 0.72),
-  AMM2_POS: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, 0.42, 0.42, 0.72),
-  AMM2_NEG: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, 0.92, 0.42, 0.72),
+  // Panel Ammeter Pod binding posts (2 DC Red/Black + 1 AC)
+  AMM1_POS: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, -1.05, 0.42, 0.72),
+  AMM1_NEG: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, -0.65, 0.42, 0.72),
+  AMM2_POS: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, -0.18, 0.42, 0.72),
+  AMM2_NEG: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, 0.22, 0.42, 0.72),
+  AMM_AC_POS: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, 0.68, 0.42, 0.72),
+  AMM_AC_NEG: localToWorld(BENCH_POSITIONS.ammeters, BENCH_POSITIONS.ammetersRotY, 1.08, 0.42, 0.72),
 };
 
 export function getHoleWorldPos(anchor: AnchorId): THREE.Vector3 {

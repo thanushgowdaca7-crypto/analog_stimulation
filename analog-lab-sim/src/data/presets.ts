@@ -410,7 +410,7 @@ export const PRESET_CIRCUITS: PresetCircuit[] = [
     transformer: { powerOn: false, secondaryVrms: 12 },
     drb: { dials: [0, 0, 0, 1, 0] }, // 10 ohm
     cro: { powerOn: true, mode: 'DUAL', ch1Coupling: 'DC', ch2Coupling: 'DC', ch1VoltsPerDiv: 2, ch2VoltsPerDiv: 2, timePerDiv: 0.0005 },
-    dmm: { mode: 'ACA_200m', hold: false, heldValue: null },
+    dmm: { mode: 'ACV_20', hold: false, heldValue: null },
     components: [
       // Q1 (SL100 NPN) on top half: C=col 20, B=col 22, E=col 24
       { id: 'q1', type: 'npn_sl100', pins: ['bb:d:20', 'bb:d:22', 'bb:d:24'], value: 150, rotation: 0, label: 'Q1', partNumber: 'SL100' },
@@ -433,15 +433,18 @@ export const PRESET_CIRCUITS: PresetCircuit[] = [
       // Signal Generator Vi -> Bases (col 22)
       { id: 'w_sig1', type: 'wire', pins: ['inst:SIG_POS', 'bb:a:22'], value: 0, rotation: 0, label: 'Wvi', color: '#eab308' },
       { id: 'w_sig2', type: 'wire', pins: ['inst:SIG_GND', 'bb:bot-:22'], value: 0, rotation: 0, label: 'Wvig', color: '#1e293b' },
-      // Emitters (col 24) -> DT9205A Multimeter (AC mA mode) -> DRB Load (col 32) -> Ground
-      { id: 'w_aac1', type: 'wire', pins: ['bb:b:24', 'inst:DMM_POS'], value: 0, rotation: 0, label: 'Wac+', color: '#ef4444' },
-      { id: 'w_aac2', type: 'wire', pins: ['inst:DMM_COM', 'bb:b:32'], value: 0, rotation: 0, label: 'Wac-', color: '#1e293b' },
+      // Emitters (col 24) -> AC Ammeter (0-200mA AC) -> DRB Load (col 32) -> Ground
+      { id: 'w_aac1', type: 'wire', pins: ['bb:b:24', 'inst:AMM_AC_POS'], value: 0, rotation: 0, label: 'Wac+', color: '#06b6d4' },
+      { id: 'w_aac2', type: 'wire', pins: ['inst:AMM_AC_NEG', 'bb:b:32'], value: 0, rotation: 0, label: 'Wac-', color: '#06b6d4' },
       { id: 'w_drb1', type: 'wire', pins: ['inst:DRB_A', 'bb:d:32'], value: 0, rotation: 0, label: 'Wrl1', color: '#22c55e' },
       { id: 'w_drb2', type: 'wire', pins: ['inst:DRB_B', 'bb:bot-:32'], value: 0, rotation: 0, label: 'Wrl2', color: '#1e293b' },
       // CRO CH1 = Vi, CH2 = Vo across RL
       { id: 'w_c1', type: 'wire', pins: ['inst:CRO_CH1', 'bb:b:22'], value: 0, rotation: 0, label: 'Wc1', color: '#3b82f6' },
       { id: 'w_c2', type: 'wire', pins: ['inst:CRO_CH2', 'bb:e:32'], value: 0, rotation: 0, label: 'Wc2', color: '#22c55e' },
       { id: 'w_cg', type: 'wire', pins: ['inst:CRO_GND', 'bb:bot-:26'], value: 0, rotation: 0, label: 'Wcg', color: '#1e293b' },
+      // DT9205A Multimeter across RL (AC V mode for Vo RMS)
+      { id: 'w_d1', type: 'wire', pins: ['inst:DMM_POS', 'bb:c:32'], value: 0, rotation: 0, label: 'Wd+', color: '#ef4444' },
+      { id: 'w_d2', type: 'wire', pins: ['inst:DMM_COM', 'bb:bot-:36'], value: 0, rotation: 0, label: 'Wd-', color: '#1e293b' },
     ],
   },
 ];
@@ -523,7 +526,7 @@ export const EXPERIMENTS_META: Record<ExperimentId, ExperimentMeta> = {
       'Signal Generator (f = 1000 Hz sine wave)',
       'Decade Resistance Box (DRB) for Load RL (10 Ω, 12 Ω, 15 Ω)',
       '2 × DC Ammeter (0–200 mA DC, +Red / −Black) for IDCnpn & IDCpnp',
-      'DT9205A Multimeter (200 mA AC mode) for Load IRMS',
+      '1 × AC Ammeter (0–200 mA AC) for Load IRMS + DT9205A AC Voltmeter for Vo (RMS)',
       'CRO (DUAL & X-Y Mode) to observe crossover distortion',
     ],
     examQuestions: [

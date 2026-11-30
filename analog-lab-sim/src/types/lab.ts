@@ -10,7 +10,7 @@ export type ComponentType =
   | 'npn_tip122'
   | 'wire';
 
-export type WireColor = '#ef4444' | '#1e293b' | '#3b82f6' | '#eab308' | '#22c55e' | '#a855f7' | '#f97316';
+export type WireColor = '#ef4444' | '#1e293b' | '#3b82f6' | '#eab308' | '#22c55e' | '#a855f7' | '#f97316' | '#06b6d4';
 
 export type InstrumentTerminalId =
   | 'RPS_CH1_POS'
@@ -31,7 +31,9 @@ export type InstrumentTerminalId =
   | 'AMM1_POS'
   | 'AMM1_NEG'
   | 'AMM2_POS'
-  | 'AMM2_NEG';
+  | 'AMM2_NEG'
+  | 'AMM_AC_POS'
+  | 'AMM_AC_NEG';
 
 /**
  * A node anchor can be a breadboard hole (e.g. "bb:e:14", "bb:top+:10")
