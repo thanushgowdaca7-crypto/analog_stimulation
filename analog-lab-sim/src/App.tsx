@@ -105,6 +105,7 @@ export function App() {
     setTransformer({ ...DEFAULT_XFMR, ...preset.transformer });
     setDrb({ ...DEFAULT_DRB, ...preset.drb });
     setCro({ ...DEFAULT_CRO, ...preset.cro });
+    setDmm({ ...DEFAULT_DMM, ...preset.dmm });
     setSelectedId(null);
     setPendingAnchor(null);
   }, []);

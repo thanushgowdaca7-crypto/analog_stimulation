@@ -79,39 +79,39 @@ export const AmmetersPanel: React.FC<AmmetersPanelProps> = ({ simResult, rps, dr
       <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-            Bench Ammeters &amp; Output Calculations (2 DC + 1 AC)
+            DC Ammeters &amp; Output Calculations (2 DC + DMM AC)
           </h3>
           <p className="text-[10px] text-slate-400">
-            2 × (0–200 mA DC) for IDCnpn / IDCpnp • 1 × (0–200 mA AC) for Load IRMS &amp; Efficiency
+            2 × (0–200 mA DC, +Red / −Black) for IDCnpn &amp; IDCpnp • DT9205A Multimeter (200mA~) for Load IRMS
           </p>
         </div>
       </div>
 
-      {/* 3 Physical Ammeters */}
+      {/* 2 DC Ammeters + Multimeter AC Ammeter Readout */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <MeterCard
           title="DC Ammeter 1 (IDCnpn)"
           rangeLabel="0–200 mA DC"
-          terminals="DC mA1+ / DC mA1-"
+          terminals="+Red (mA1+) / −Blk (mA1-)"
           valueMa={idcNpnMa}
-          accentClass="text-orange-400"
-          barColor="#f97316"
+          accentClass="text-red-400"
+          barColor="#ef4444"
         />
         <MeterCard
           title="DC Ammeter 2 (IDCpnp)"
           rangeLabel="0–200 mA DC"
-          terminals="DC mA2+ / DC mA2-"
+          terminals="+Red (mA2+) / −Blk (mA2-)"
           valueMa={idcPnpMa}
-          accentClass="text-purple-400"
-          barColor="#a855f7"
+          accentClass="text-red-400"
+          barColor="#ef4444"
         />
         <MeterCard
-          title="AC Ammeter (IRMS)"
-          rangeLabel="0–200 mA AC"
-          terminals="AC mA+ / AC mA-"
+          title="Multimeter AC (IRMS)"
+          rangeLabel="DT9205A 200mA~"
+          terminals="+Red (DMM+) / −Blk (COM)"
           valueMa={iRmsMa}
-          accentClass="text-cyan-400"
-          barColor="#06b6d4"
+          accentClass="text-amber-300"
+          barColor="#eab308"
         />
       </div>
 

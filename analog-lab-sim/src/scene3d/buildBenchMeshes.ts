@@ -388,12 +388,10 @@ export function buildLabBench(scene: THREE.Scene): BenchSceneHandles {
     DRB_B: 0x475569,
     DMM_POS: 0xdc2626,
     DMM_COM: 0x18181b,
-    AMM1_POS: 0xf97316,
-    AMM1_NEG: 0xc2410c,
-    AMM2_POS: 0xa855f7,
-    AMM2_NEG: 0x7e22ce,
-    AMM_AC_POS: 0x06b6d4,
-    AMM_AC_NEG: 0x0e7490,
+    AMM1_POS: 0xef4444,
+    AMM1_NEG: 0x18181b,
+    AMM2_POS: 0xef4444,
+    AMM2_NEG: 0x18181b,
   };
 
   for (const [tid, pos] of Object.entries(INSTRUMENT_JACK_WORLD) as [InstrumentTerminalId, THREE.Vector3][]) {

@@ -102,8 +102,6 @@ export function buildNetlist(
     'inst:AMM1_NEG',
     'inst:AMM2_POS',
     'inst:AMM2_NEG',
-    'inst:AMM_AC_POS',
-    'inst:AMM_AC_NEG',
   ];
   for (const t of defaultTerms) {
     uf.find(t);

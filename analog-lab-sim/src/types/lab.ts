@@ -31,9 +31,7 @@ export type InstrumentTerminalId =
   | 'AMM1_POS'
   | 'AMM1_NEG'
   | 'AMM2_POS'
-  | 'AMM2_NEG'
-  | 'AMM_AC_POS'
-  | 'AMM_AC_NEG';
+  | 'AMM2_NEG';
 
 /**
  * A node anchor can be a breadboard hole (e.g. "bb:e:14", "bb:top+:10")
@@ -177,6 +175,7 @@ export interface PresetCircuit {
   transformer?: Partial<TransformerState>;
   drb?: Partial<DrbState>;
   cro?: Partial<CroState>;
+  dmm?: Partial<DmmState>;
 }
 
 export interface ObservationRow {
