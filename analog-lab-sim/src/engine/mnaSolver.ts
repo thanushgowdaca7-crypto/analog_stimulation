@@ -698,6 +698,18 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
   if (rpsCh2Overload) {
     diagnostics.push(`RPS CH2 OVERLOAD: Current (${(rpsCh2CurrentA * 1000).toFixed(0)} mA) exceeds limit (${(rps.ch2CurrentLimit * 1000).toFixed(0)} mA).`);
   }
+  if (
+    experiment === 'class_b_push_pull' &&
+    bjts.length >= 2 &&
+    sigGen.powerOn &&
+    drbVoltageRms > 0.1 &&
+    Math.abs(ammeter1DcMa) < 0.05 &&
+    Math.abs(ammeter2DcMa) < 0.05
+  ) {
+    diagnostics.push(
+      'DC Ammeters read 0 mA: ensure DC mA1 (+/−) is wired in series between RPS1+ and Q1 Collector, and DC mA2 (+/−) between Q2 Collector and RPS2−.'
+    );
+  }
 
   return {
     times,

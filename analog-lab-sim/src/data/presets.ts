@@ -419,32 +419,31 @@ export const PRESET_CIRCUITS: PresetCircuit[] = [
       // Short Bases (col 22 top <-> col 22 bot) & Emitters (col 24 top <-> col 24 bot)
       { id: 'w_base', type: 'wire', pins: ['bb:e:22', 'bb:f:22'], value: 0, rotation: 0, label: 'Wb', color: '#eab308' },
       { id: 'w_emit', type: 'wire', pins: ['bb:e:24', 'bb:f:24'], value: 0, rotation: 0, label: 'We', color: '#22c55e' },
-      // +VCC rail -> AMM1 -> Q1 Collector (col 20 top)
-      { id: 'w_vcc1', type: 'wire', pins: ['inst:RPS_CH1_POS', 'bb:top+:16'], value: 0, rotation: 0, label: 'Wvcc', color: '#ef4444' },
-      { id: 'w_am1p', type: 'wire', pins: ['bb:top+:20', 'inst:AMM1_POS'], value: 0, rotation: 0, label: 'Wa1+', color: '#ef4444' },
+      // Direct wiring (NO power rails): RPS1+ -> DC Ammeter 1 -> Q1 Collector (col 20 top)
+      { id: 'w_vcc1', type: 'wire', pins: ['inst:RPS_CH1_POS', 'inst:AMM1_POS'], value: 0, rotation: 0, label: 'Wvcc', color: '#ef4444' },
       { id: 'w_am1n', type: 'wire', pins: ['inst:AMM1_NEG', 'bb:a:20'], value: 0, rotation: 0, label: 'Wa1-', color: '#ef4444' },
-      // -VEE rail -> AMM2 -> Q2 Collector (col 20 bot)
-      { id: 'w_vee1', type: 'wire', pins: ['inst:RPS_CH2_NEG', 'bb:bot+:16'], value: 0, rotation: 0, label: 'Wvee', color: '#a855f7' },
-      { id: 'w_am2n', type: 'wire', pins: ['bb:bot+:20', 'inst:AMM2_NEG'], value: 0, rotation: 0, label: 'Wa2-', color: '#a855f7' },
+      // Direct wiring (NO power rails): RPS2- -> DC Ammeter 2 -> Q2 Collector (col 20 bot)
+      { id: 'w_vee1', type: 'wire', pins: ['inst:RPS_CH2_NEG', 'inst:AMM2_NEG'], value: 0, rotation: 0, label: 'Wvee', color: '#a855f7' },
       { id: 'w_am2p', type: 'wire', pins: ['inst:AMM2_POS', 'bb:j:20'], value: 0, rotation: 0, label: 'Wa2+', color: '#a855f7' },
-      // Common Ground rail (bot-) tied to CH1- (- of VCC) & CH2+ (+ of VEE) & SigGen GND & CRO GND
-      { id: 'w_rgnd1', type: 'wire', pins: ['inst:RPS_CH1_NEG', 'bb:bot-:16'], value: 0, rotation: 0, label: 'Wg1', color: '#1e293b' },
-      { id: 'w_rgnd2', type: 'wire', pins: ['inst:RPS_CH2_POS', 'bb:bot-:18'], value: 0, rotation: 0, label: 'Wg2', color: '#1e293b' },
-      // Signal Generator Vi -> Bases (col 22)
+      // Common Ground node directly on main strips col 36 & col 38 (no power rail)
+      { id: 'w_g_bridge', type: 'wire', pins: ['bb:j:36', 'bb:j:38'], value: 0, rotation: 0, label: 'Wg0', color: '#1e293b' },
+      { id: 'w_rgnd1', type: 'wire', pins: ['inst:RPS_CH1_NEG', 'bb:f:36'], value: 0, rotation: 0, label: 'Wg1', color: '#1e293b' },
+      { id: 'w_rgnd2', type: 'wire', pins: ['inst:RPS_CH2_POS', 'bb:g:36'], value: 0, rotation: 0, label: 'Wg2', color: '#1e293b' },
+      // Signal Generator Vi directly to Bases (col 22) & GND (col 36)
       { id: 'w_sig1', type: 'wire', pins: ['inst:SIG_POS', 'bb:a:22'], value: 0, rotation: 0, label: 'Wvi', color: '#eab308' },
-      { id: 'w_sig2', type: 'wire', pins: ['inst:SIG_GND', 'bb:bot-:22'], value: 0, rotation: 0, label: 'Wvig', color: '#1e293b' },
-      // Emitters (col 24) -> AC Ammeter (0-200mA AC) -> DRB Load (col 32) -> Ground
+      { id: 'w_sig2', type: 'wire', pins: ['inst:SIG_GND', 'bb:h:36'], value: 0, rotation: 0, label: 'Wvig', color: '#1e293b' },
+      // Emitters (col 24) -> AC Ammeter (0-200mA AC) -> DRB Load (col 32) -> Common Ground (col 38)
       { id: 'w_aac1', type: 'wire', pins: ['bb:b:24', 'inst:AMM_AC_POS'], value: 0, rotation: 0, label: 'Wac+', color: '#06b6d4' },
       { id: 'w_aac2', type: 'wire', pins: ['inst:AMM_AC_NEG', 'bb:b:32'], value: 0, rotation: 0, label: 'Wac-', color: '#06b6d4' },
       { id: 'w_drb1', type: 'wire', pins: ['inst:DRB_A', 'bb:d:32'], value: 0, rotation: 0, label: 'Wrl1', color: '#22c55e' },
-      { id: 'w_drb2', type: 'wire', pins: ['inst:DRB_B', 'bb:bot-:32'], value: 0, rotation: 0, label: 'Wrl2', color: '#1e293b' },
-      // CRO CH1 = Vi, CH2 = Vo across RL
+      { id: 'w_drb2', type: 'wire', pins: ['inst:DRB_B', 'bb:f:38'], value: 0, rotation: 0, label: 'Wrl2', color: '#1e293b' },
+      // CRO CH1 = Vi, CH2 = Vo across RL, GND = col 36
       { id: 'w_c1', type: 'wire', pins: ['inst:CRO_CH1', 'bb:b:22'], value: 0, rotation: 0, label: 'Wc1', color: '#3b82f6' },
       { id: 'w_c2', type: 'wire', pins: ['inst:CRO_CH2', 'bb:e:32'], value: 0, rotation: 0, label: 'Wc2', color: '#22c55e' },
-      { id: 'w_cg', type: 'wire', pins: ['inst:CRO_GND', 'bb:bot-:26'], value: 0, rotation: 0, label: 'Wcg', color: '#1e293b' },
+      { id: 'w_cg', type: 'wire', pins: ['inst:CRO_GND', 'bb:i:36'], value: 0, rotation: 0, label: 'Wcg', color: '#1e293b' },
       // DT9205A Multimeter across RL (AC V mode for Vo RMS)
       { id: 'w_d1', type: 'wire', pins: ['inst:DMM_POS', 'bb:c:32'], value: 0, rotation: 0, label: 'Wd+', color: '#ef4444' },
-      { id: 'w_d2', type: 'wire', pins: ['inst:DMM_COM', 'bb:bot-:36'], value: 0, rotation: 0, label: 'Wd-', color: '#1e293b' },
+      { id: 'w_d2', type: 'wire', pins: ['inst:DMM_COM', 'bb:g:38'], value: 0, rotation: 0, label: 'Wd-', color: '#1e293b' },
     ],
   },
 ];
