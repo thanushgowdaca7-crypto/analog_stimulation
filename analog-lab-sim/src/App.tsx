@@ -129,8 +129,9 @@ export function App() {
       transformer,
       drb,
       dmm,
+      croTimePerDiv: cro.timePerDiv,
     });
-  }, [experiment, components, rps, sigGen, transformer, drb, dmm]);
+  }, [experiment, components, rps, sigGen, transformer, drb, dmm, cro.timePerDiv]);
 
   const selectedComponent = useMemo(
     () => components.find((c) => c.id === selectedId) ?? null,
@@ -148,6 +149,7 @@ export function App() {
     const prefixMap: Record<string, string> = {
       resistor: 'R',
       capacitor: 'C',
+      inductor: 'L',
       diode: 'D',
       zener: 'DZ',
       npn_sl100: 'Q',
@@ -272,18 +274,21 @@ export function App() {
                 BECAC302 Analog Circuits Virtual Lab
               </h1>
               <p className="text-[11px] text-slate-400">
-                Interactive Breadboard • BK-Lab CRO • SS LAB SRPS-30V-1A • DT9205A DMM • DRB
+                830-pt Breadboard • GW INSTEK GOS-630FC • Aplab TD3202M • Physitech 3MHz • DT9205A DMM • DRB
               </p>
             </div>
           </div>
 
-          {/* 3 Lab Topic Tabs */}
+          {/* 6 Lab Topic Tabs */}
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 { id: 'clippers_clampers', label: '1. Clippers & Clampers' },
-                { id: 'power_supply', label: '2. Power Supply Design' },
-                { id: 'class_b_push_pull', label: '3. Class B Push-Pull' },
+                { id: 'ce_amplifier', label: '3. CE & Feedback Amp' },
+                { id: 'rc_phase_shift', label: '4. RC Phase Shift Osc' },
+                { id: 'power_supply', label: '6. Power Supply' },
+                { id: 'hartley_oscillator', label: '7. Hartley Oscillator' },
+                { id: 'class_b_push_pull', label: '8. Class B Push-Pull' },
               ] as const
             ).map((topic) => (
               <button
@@ -353,61 +358,71 @@ export function App() {
 
         {/* Row 1: Component Tray + 3D Lab Table OR 2D Breadboard */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-          <div className="xl:col-span-3">
-            <ComponentTray
-              activeTool={activeTool}
-              setActiveTool={(t) => {
-                setActiveTool(t);
-                setPendingAnchor(null);
-              }}
-              selectedComponent={selectedComponent}
-              onUpdateComponent={handleUpdateComponent}
-              onFlipComponent={handleFlipComponent}
-              onDeleteComponent={handleDeleteComponent}
-              onClearBreadboard={handleClearBreadboard}
-            />
-          </div>
-          <div className="xl:col-span-9">
-            {viewMode === '3d' ? (
-              <LabBench3D
-                components={components}
+          {(() => {
+            const trayNode = (
+              <ComponentTray
                 activeTool={activeTool}
-                selectedId={selectedId}
-                pendingAnchor={pendingAnchor}
-                simResult={simResult}
-                cro={cro}
-                setCro={setCro}
-                rps={rps}
-                setRps={setRps}
-                dmm={dmm}
-                setDmm={setDmm}
-                sigGen={sigGen}
-                setSigGen={setSigGen}
-                transformer={transformer}
-                setTransformer={setTransformer}
-                drb={drb}
-                setDrb={setDrb}
-                onSelectComponent={setSelectedId}
-                onPlaceComponent={handlePlaceComponent}
-                onAnchorClickForWire={handleAnchorClickForWire}
-                onQuickDmmProbe={handleQuickDmmProbe}
-                onRotateTool={handleRotateTool}
+                setActiveTool={(t) => {
+                  setActiveTool(t);
+                  setPendingAnchor(null);
+                }}
+                selectedComponent={selectedComponent}
+                onUpdateComponent={handleUpdateComponent}
+                onFlipComponent={handleFlipComponent}
+                onDeleteComponent={handleDeleteComponent}
+                onClearBreadboard={handleClearBreadboard}
               />
-            ) : (
-              <Breadboard
-                components={components}
-                activeTool={activeTool}
-                selectedId={selectedId}
-                pendingAnchor={pendingAnchor}
-                simResult={simResult}
-                onSelectComponent={setSelectedId}
-                onPlaceComponent={handlePlaceComponent}
-                onAnchorClickForWire={handleAnchorClickForWire}
-                onQuickDmmProbe={handleQuickDmmProbe}
-                onRotateTool={handleRotateTool}
-              />
-            )}
-          </div>
+            );
+            return (
+              <>
+                <div className="xl:col-span-3">{trayNode}</div>
+                <div className="xl:col-span-9">
+                  {viewMode === '3d' ? (
+                    <LabBench3D
+                      components={components}
+                      activeTool={activeTool}
+                      selectedId={selectedId}
+                      pendingAnchor={pendingAnchor}
+                      simResult={simResult}
+                      cro={cro}
+                      setCro={setCro}
+                      rps={rps}
+                      setRps={setRps}
+                      dmm={dmm}
+                      setDmm={setDmm}
+                      sigGen={sigGen}
+                      setSigGen={setSigGen}
+                      transformer={transformer}
+                      setTransformer={setTransformer}
+                      drb={drb}
+                      setDrb={setDrb}
+                      onSelectComponent={setSelectedId}
+                      onPlaceComponent={handlePlaceComponent}
+                      onAnchorClickForWire={handleAnchorClickForWire}
+                      onQuickDmmProbe={handleQuickDmmProbe}
+                      onRotateTool={handleRotateTool}
+                      componentTray={trayNode}
+                      onClearBreadboard={handleClearBreadboard}
+                      onResetPreset={() => switchExperiment(experiment)}
+                    />
+                  ) : (
+                    <Breadboard
+                      components={components}
+                      activeTool={activeTool}
+                      selectedId={selectedId}
+                      pendingAnchor={pendingAnchor}
+                      simResult={simResult}
+                      onSelectComponent={setSelectedId}
+                      onPlaceComponent={handlePlaceComponent}
+                      onAnchorClickForWire={handleAnchorClickForWire}
+                      onQuickDmmProbe={handleQuickDmmProbe}
+                      onRotateTool={handleRotateTool}
+                    />
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         {/* Row 2: CRO + SS LAB RPS + DT9205A Multimeter + Signal Gen / Transformer / DRB */}
@@ -478,6 +493,7 @@ export function App() {
           simResult={simResult}
           rps={rps}
           drb={drb}
+          sigGen={sigGen}
         />
       </main>
     </div>

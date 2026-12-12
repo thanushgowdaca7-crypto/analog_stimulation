@@ -7,12 +7,19 @@ interface OscilloscopeProps {
   simResult: CircuitWaveformResult;
 }
 
-const VOLTS_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10];
-const TIME_STEPS = [0.0001, 0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02];
+const VOLTS_STEPS = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10];
+const TIME_STEPS = [2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 0.0001, 0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02];
 
 function formatTimeDiv(sec: number): string {
   if (sec < 0.001) return `${Math.round(sec * 1e6)} µs`;
   return `${Number((sec * 1000).toFixed(1))} ms`;
+}
+
+function formatFreq(hz: number | null): string {
+  if (hz === null || !Number.isFinite(hz)) return '--- Hz';
+  if (hz >= 1e6) return `${(hz / 1e6).toFixed(3)} MHz`;
+  if (hz >= 1e3) return `${(hz / 1e3).toFixed(3)} kHz`;
+  return `${hz.toFixed(1)} Hz`;
 }
 
 function applyCoupling(samples: number[], mode: CouplingMode): number[] {
@@ -244,14 +251,24 @@ export const Oscilloscope: React.FC<OscilloscopeProps> = ({ cro, setCro, simResu
 
   return (
     <div className="bg-[#d6ceb8] border-2 border-[#9e947d] rounded-xl p-3 shadow-lg text-slate-900">
-      {/* Header matching vintage CRO */}
-      <div className="flex items-center justify-between border-b border-[#b3aa93] pb-1.5 mb-2.5">
+      {/* Header matching GW INSTEK GOS-630FC */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#b3aa93] pb-1.5 mb-2.5">
         <div className="flex items-center gap-2">
-          <span className="font-black tracking-tight text-sm text-slate-800">BK-LAB 20MHz</span>
+          <span className="font-black tracking-tight text-sm text-slate-800">GW INSTEK GOS-630FC</span>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-            Dual-Trace CRT Oscilloscope (CRO)
+            30MHz Dual-Trace CRT Oscilloscope
           </span>
         </div>
+        {cro.powerOn && (
+          <div className="bg-[#f59e0b] border-2 border-[#92400e] rounded px-2 py-0.5 font-mono text-[11px] font-black text-slate-950 shadow-inner flex items-center gap-2">
+            <span>TB: {formatTimeDiv(cro.timePerDiv)}</span>
+            <span>|</span>
+            <span>CH1: {cro.ch1VoltsPerDiv >= 1 ? `${cro.ch1VoltsPerDiv}V` : `${cro.ch1VoltsPerDiv * 1000}mV`}</span>
+            <span>CH2: {cro.ch2VoltsPerDiv >= 1 ? `${cro.ch2VoltsPerDiv}V` : `${cro.ch2VoltsPerDiv * 1000}mV`}</span>
+            <span>|</span>
+            <span>f: {formatFreq(simResult.measuredFreqCh2Hz ?? simResult.measuredFreqCh1Hz)}</span>
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <button
             onClick={() => setCro((c) => ({ ...c, showMeasurements: !c.showMeasurements }))}
@@ -291,14 +308,24 @@ export const Oscilloscope: React.FC<OscilloscopeProps> = ({ cro, setCro, simResu
           {cro.showMeasurements && cro.powerOn && (
             <div className="grid grid-cols-2 gap-1.5 bg-slate-900 text-xs font-mono p-2 rounded-lg border border-slate-700">
               <div className="text-sky-400">
-                <div className="font-bold">CH1 (Blue) • {cro.ch1Coupling}</div>
-                <div>Vpp: {ch1Stats.vpp.toFixed(2)}V | DC: {ch1Stats.avg.toFixed(2)}V</div>
-                <div>Max: {ch1Stats.max.toFixed(2)}V | Min: {ch1Stats.min.toFixed(2)}V</div>
+                <div className="font-bold">CH1 (Blue) • {cro.ch1Coupling} • {formatFreq(simResult.measuredFreqCh1Hz)}</div>
+                <div>
+                  Vpp: {ch1Stats.vpp < 0.5 ? `${(ch1Stats.vpp * 1000).toFixed(1)}mV` : `${ch1Stats.vpp.toFixed(2)}V`} | DC:{' '}
+                  {ch1Stats.avg.toFixed(2)}V
+                </div>
+                <div>Max: {ch1Stats.max.toFixed(3)}V | Min: {ch1Stats.min.toFixed(3)}V</div>
               </div>
               <div className="text-emerald-400">
-                <div className="font-bold">CH2 (Green) • {cro.ch2Coupling}</div>
-                <div>Vpp: {ch2Stats.vpp.toFixed(2)}V | DC: {ch2Stats.avg.toFixed(2)}V</div>
-                <div>Max: {ch2Stats.max.toFixed(2)}V | Min: {ch2Stats.min.toFixed(2)}V</div>
+                <div className="font-bold">CH2 (Green) • {cro.ch2Coupling} • {formatFreq(simResult.measuredFreqCh2Hz)}</div>
+                <div>
+                  Vpp: {ch2Stats.vpp < 0.5 ? `${(ch2Stats.vpp * 1000).toFixed(1)}mV` : `${ch2Stats.vpp.toFixed(2)}V`} | DC:{' '}
+                  {ch2Stats.avg.toFixed(2)}V
+                </div>
+                <div>
+                  {ch1Stats.vpp > 0.001 && ch2Stats.vpp > 0.001
+                    ? `Av = ${(ch2Stats.vpp / ch1Stats.vpp).toFixed(2)} (${(20 * Math.log10(ch2Stats.vpp / ch1Stats.vpp)).toFixed(1)} dB)`
+                    : `Max: ${ch2Stats.max.toFixed(2)}V | Min: ${ch2Stats.min.toFixed(2)}V`}
+                </div>
               </div>
             </div>
           )}

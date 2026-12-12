@@ -1,8 +1,15 @@
-export type ExperimentId = 'clippers_clampers' | 'power_supply' | 'class_b_push_pull';
+export type ExperimentId =
+  | 'clippers_clampers'
+  | 'power_supply'
+  | 'class_b_push_pull'
+  | 'ce_amplifier'
+  | 'rc_phase_shift'
+  | 'hartley_oscillator';
 
 export type ComponentType =
   | 'resistor'
   | 'capacitor'
+  | 'inductor'
   | 'diode'
   | 'zener'
   | 'npn_sl100'
@@ -143,6 +150,20 @@ export interface DmmState {
   heldValue: string | null;
 }
 
+export interface AcResponseResult {
+  freqs: number[];
+  gainDb: number[];
+  gainLinear: number[];
+  midbandGain: number;
+  midbandGainDb: number;
+  fL: number | null;
+  fH: number | null;
+  bandwidth: number | null;
+  gbw: number | null;
+  zinOhms: number | null;
+  zoutOhms: number | null;
+}
+
 export interface CircuitWaveformResult {
   times: number[];
   ch1: number[];
@@ -160,6 +181,9 @@ export interface CircuitWaveformResult {
   drbCurrentMa: number;
   dmmReading: string;
   dmmUnit: string;
+  measuredFreqCh1Hz: number | null;
+  measuredFreqCh2Hz: number | null;
+  acResponse: AcResponseResult | null;
   diagnostics: string[];
   converged: boolean;
 }

@@ -1,4 +1,5 @@
 import type {
+  AcResponseResult,
   CircuitWaveformResult,
   DmmState,
   DrbState,
@@ -101,6 +102,7 @@ export interface SimulationInput {
   transformer: TransformerState;
   drb: DrbState;
   dmm: DmmState;
+  croTimePerDiv?: number;
 }
 
 interface VoltageSourceDef {
@@ -127,7 +129,6 @@ function sampleSigGen(sig: SigGenState, t: number): number {
   } else if (sig.waveform === 'square') {
     ac = phase < 0.5 ? amp : -amp;
   } else {
-    // triangle
     if (phase < 0.25) ac = amp * (phase * 4);
     else if (phase < 0.75) ac = amp * (2 - phase * 4);
     else ac = amp * (phase * 4 - 4);
@@ -135,8 +136,124 @@ function sampleSigGen(sig: SigGenState, t: number): number {
   return ac + sig.dcOffset;
 }
 
+/** Measures dominant frequency (Hz) from AC-coupled rising zero-crossings */
+function measureFrequencyHz(times: number[], samples: number[]): number | null {
+  if (times.length < 16 || samples.length !== times.length) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  for (const v of samples) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+    sum += v;
+  }
+  if (max - min < 0.015) return null;
+  const mean = sum / samples.length;
+  const crossings: number[] = [];
+  for (let i = 1; i < samples.length; i++) {
+    const prev = samples[i - 1] - mean;
+    const curr = samples[i] - mean;
+    if (prev < 0 && curr >= 0) {
+      const frac = -prev / Math.max(1e-12, curr - prev);
+      crossings.push(times[i - 1] + frac * (times[i] - times[i - 1]));
+    }
+  }
+  if (crossings.length < 2) return null;
+  const totalDt = crossings[crossings.length - 1] - crossings[0];
+  if (totalDt <= 0) return null;
+  return (crossings.length - 1) / totalDt;
+}
+
+/** Solves complex linear system (Ar + j*Ai) * x = (br + j*bi) */
+function solveComplexLinear(
+  Ar: Float64Array,
+  Ai: Float64Array,
+  br: Float64Array,
+  bi: Float64Array,
+  n: number
+): { xr: Float64Array; xi: Float64Array } | null {
+  const Mr = new Float64Array(Ar);
+  const Mi = new Float64Array(Ai);
+  const rr = new Float64Array(br);
+  const ri = new Float64Array(bi);
+
+  for (let col = 0; col < n; col++) {
+    let maxRow = col;
+    let maxMag2 = 0;
+    for (let row = col; row < n; row++) {
+      const vr = Mr[row * n + col];
+      const vi = Mi[row * n + col];
+      const mag2 = vr * vr + vi * vi;
+      if (mag2 > maxMag2) {
+        maxMag2 = mag2;
+        maxRow = row;
+      }
+    }
+    if (maxMag2 < 1e-28) return null;
+    if (maxRow !== col) {
+      for (let k = col; k < n; k++) {
+        let t = Mr[col * n + k];
+        Mr[col * n + k] = Mr[maxRow * n + k];
+        Mr[maxRow * n + k] = t;
+        t = Mi[col * n + k];
+        Mi[col * n + k] = Mi[maxRow * n + k];
+        Mi[maxRow * n + k] = t;
+      }
+      let tb = rr[col];
+      rr[col] = rr[maxRow];
+      rr[maxRow] = tb;
+      tb = ri[col];
+      ri[col] = ri[maxRow];
+      ri[maxRow] = tb;
+    }
+
+    const pr = Mr[col * n + col];
+    const pi = Mi[col * n + col];
+    const pMag2 = pr * pr + pi * pi;
+
+    for (let row = col + 1; row < n; row++) {
+      const ar = Mr[row * n + col];
+      const ai = Mi[row * n + col];
+      if (ar === 0 && ai === 0) continue;
+      // factor = a / p
+      const fr = (ar * pr + ai * pi) / pMag2;
+      const fi = (ai * pr - ar * pi) / pMag2;
+      Mr[row * n + col] = 0;
+      Mi[row * n + col] = 0;
+      for (let k = col + 1; k < n; k++) {
+        const cr = Mr[col * n + k];
+        const ci = Mi[col * n + k];
+        Mr[row * n + k] -= fr * cr - fi * ci;
+        Mi[row * n + k] -= fr * ci + fi * cr;
+      }
+      rr[row] -= fr * rr[col] - fi * ri[col];
+      ri[row] -= fr * ri[col] + fi * rr[col];
+    }
+  }
+
+  const xr = new Float64Array(n);
+  const xi = new Float64Array(n);
+  for (let row = n - 1; row >= 0; row--) {
+    let sr = rr[row];
+    let si = ri[row];
+    for (let k = row + 1; k < n; k++) {
+      const mr = Mr[row * n + k];
+      const mi = Mi[row * n + k];
+      sr -= mr * xr[k] - mi * xi[k];
+      si -= mr * xi[k] + mi * xr[k];
+    }
+    const pr = Mr[row * n + row];
+    const pi = Mi[row * n + row];
+    const pMag2 = pr * pr + pi * pi;
+    if (pMag2 < 1e-28) return null;
+    xr[row] = (sr * pr + si * pi) / pMag2;
+    xi[row] = (si * pr - sr * pi) / pMag2;
+  }
+  return { xr, xi };
+}
+
 export function runCircuitSimulation(input: SimulationInput): CircuitWaveformResult {
-  const { experiment, components, rps, sigGen, transformer, drb, dmm } = input;
+  const { experiment, components, rps, sigGen, transformer, drb, dmm, croTimePerDiv } = input;
   const netlist = buildNetlist(components, { rpsSplitRail: rps.trackingSplitRail });
   const gnd = netlist.groundNode;
 
@@ -178,39 +295,6 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
     diagnostics.push('Top (−) and Bottom (−) rails are separate! Add a black jumper wire between Top (−) and Bottom (−) if both are used as GND.');
   }
 
-  // Determine simulation time window & step size
-  let simDuration = 0.008; // 8 ms default
-  let dt = 1e-5; // 10 us
-  let displayWindow = 0.004; // last 4 ms displayed
-
-  if (experiment === 'power_supply') {
-    // 50 Hz mains -> T = 20 ms. Simulate 120 ms (6 cycles) so Cf reaches steady-state ripple!
-    simDuration = 0.14;
-    dt = 1e-4; // 100 us -> 1400 steps
-    displayWindow = 0.06; // 3 full 50Hz cycles (60 ms)
-  } else {
-    const f = Math.max(50, sigGen.frequency || 1000);
-    const period = 1 / f;
-    const hasCap = components.some((c) => c.type === 'capacitor');
-    const totalCycles = hasCap ? 16 : 12;
-    simDuration = totalCycles * period;
-    const stepsPerCycle = hasCap ? 90 : 120;
-    dt = period / stepsPerCycle;
-    displayWindow = Math.min(simDuration, 10 * period);
-  }
-
-  const numSteps = Math.max(200, Math.min(2000, Math.round(simDuration / dt)));
-  dt = simDuration / numSteps;
-
-  // Active voltage sources (using Norton/small-series-resistor or exact MNA branch?
-  // Wait: small series resistor (e.g. 0.05 ohm) vs exact MNA branch:
-  // Exact MNA branch handles 0 ohm ideal sources AND lets us read exact source current cleanly!
-  // Let's use exact MNA branch ONLY for independent voltage sources that aren't shorted,
-  // OR even cleaner: tiny series resistance 0.05 ohm makes the matrix purely nodal (Symmetric-like, guaranteed SPD with GMIN)
-  // AND gives current I = (Videal - Vterm) / rSeries with ZERO singular-loop crashes even if user accidentally shorts + to -!)
-  // WAIT: That's a HUGE numerical win! Using Norton equivalents (Videal / Rser with Gser = 1/Rser) means:
-  // 1. Even if a student accidentally shorts RPS CH1+ directly to CH1-, the matrix NEVER becomes singular!
-  // 2. We immediately know I_source = (Videal - (Vp - Vn)) / rSeries, so we can detect RPS OVERLOAD!
   const sources: VoltageSourceDef[] = [];
 
   const rps1P = getIdx('inst:RPS_CH1_POS');
@@ -239,6 +323,7 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
 
   const sigP = getIdx('inst:SIG_POS');
   const sigN = getIdx('inst:SIG_GND');
+  const sigConnected = sigP !== sigN && (netlist.netStrips.get(netlist.getNode('inst:SIG_POS'))?.length ?? 0) > 1;
   if (sigP !== sigN) {
     sources.push({
       pNode: sigP,
@@ -251,6 +336,7 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
 
   const xfmrA = getIdx('inst:XFMR_A');
   const xfmrB = getIdx('inst:XFMR_B');
+  const xfmrConnected = xfmrA !== xfmrB && (netlist.netStrips.get(netlist.getNode('inst:XFMR_A'))?.length ?? 0) > 1;
   if (xfmrA !== xfmrB) {
     const vPeak = Math.SQRT2 * transformer.secondaryVrms;
     sources.push({
@@ -274,7 +360,7 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
   // Ammeters (0.1 ohm sense shunts)
   const amm1A = getIdx('inst:AMM1_POS');
   const amm1B = getIdx('inst:AMM1_NEG');
-  if (amm1A !== amm1B) resistors.push({ a: amm1A, b: amm1B, g: 10 }); // 0.1 ohm
+  if (amm1A !== amm1B) resistors.push({ a: amm1A, b: amm1B, g: 10 });
 
   const amm2A = getIdx('inst:AMM2_POS');
   const amm2B = getIdx('inst:AMM2_NEG');
@@ -296,6 +382,14 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
     b: number;
     c: number;
     vPrev: number;
+    iPrev: number;
+  }
+  interface IndDef {
+    a: number;
+    b: number;
+    l: number;
+    vPrev: number;
+    iPrev: number;
   }
   interface DiodeDef {
     a: number;
@@ -317,6 +411,7 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
   }
 
   const caps: CapDef[] = [];
+  const inds: IndDef[] = [];
   const diodes: DiodeDef[] = [];
   const bjts: BjtDef[] = [];
 
@@ -331,7 +426,13 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
       const a = getIdx(comp.pins[0]);
       const b = getIdx(comp.pins[1]);
       if (a !== b) {
-        caps.push({ a, b, c: Math.max(1e-12, comp.value), vPrev: 0 });
+        caps.push({ a, b, c: Math.max(1e-12, comp.value), vPrev: 0, iPrev: 0 });
+      }
+    } else if (comp.type === 'inductor' && comp.pins.length >= 2) {
+      const a = getIdx(comp.pins[0]);
+      const b = getIdx(comp.pins[1]);
+      if (a !== b) {
+        inds.push({ a, b, l: Math.max(1e-9, comp.value), vPrev: 0, iPrev: 0 });
       }
     } else if (comp.type === 'diode' && comp.pins.length >= 2) {
       const a = getIdx(comp.pins[0]);
@@ -358,15 +459,84 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
         b,
         e,
         polarity: comp.type === 'pnp_sk100' ? -1 : 1,
-        bf: isDarlington ? 800 : 150,
+        bf: comp.value > 0 ? comp.value : isDarlington ? 800 : 150,
         br: 2,
-        is: isDarlington ? 1e-13 : 1.2e-12,
-        n: isDarlington ? 2.05 : 1.15,
+        is: isDarlington ? 1e-13 : 1e-14,
+        n: isDarlington ? 2.05 : 1.02,
         vbePrev: 0,
         vbcPrev: 0,
       });
     }
   }
+
+  // Determine simulation time window & step size purely from circuit topology + active sources
+  let simDuration = 0.008;
+  let dt = 1e-5;
+  let displayWindow = 0.004;
+  let numSteps = 800;
+  let isAutonomousOsc = false;
+  const croSpan = (croTimePerDiv || 0.0005) * 10;
+
+  if ((xfmrConnected && transformer.powerOn) || experiment === 'power_supply') {
+    simDuration = 0.14;
+    dt = 1e-4;
+    displayWindow = 0.06;
+    numSteps = 1400;
+  } else if (sigConnected && sigGen.powerOn && sigGen.amplitudeVpp > 0.0001) {
+    const f = Math.max(10, sigGen.frequency || 1000);
+    const period = 1 / f;
+    const hasCap = caps.length > 0;
+    const cyclesForCro = Math.min(28, Math.ceil((croSpan * 1.15) / period) + 1);
+    const totalCycles = Math.max(hasCap ? 14 : 10, cyclesForCro);
+    simDuration = totalCycles * period;
+    const stepsPerCycle = hasCap ? 80 : 100;
+    numSteps = Math.max(200, Math.min(3000, totalCycles * stepsPerCycle));
+    dt = simDuration / numSteps;
+    displayWindow = Math.min(simDuration, Math.max(4 * period, croSpan * 1.15));
+  } else if (bjts.length > 0 && (inds.length > 0 || caps.length >= 2) && rps.powerOn) {
+    isAutonomousOsc = true;
+    if (inds.length > 0) {
+      // LC Oscillator (e.g. Hartley): estimate f0 = 1 / (2*pi*sqrt(Lsum * C_tank))
+      const totalL = inds.reduce((acc, item) => acc + item.l, 0);
+      const smallCaps = caps.filter((c) => c.c <= 0.5e-6).map((c) => c.c);
+      const tankC = smallCaps.length > 0 ? Math.min(...smallCaps) : caps[0]?.c ?? 10e-9;
+      const fEst = Math.max(500, Math.min(2e6, 1 / (2 * Math.PI * Math.sqrt(totalL * tankC))));
+      const period = 1 / fEst;
+      const totalCycles = 120;
+      simDuration = totalCycles * period;
+      numSteps = 5400; // 45 steps/cycle -> crisp LC tank & fast solve
+      dt = simDuration / numSteps;
+      displayWindow = Math.min(simDuration * 0.45, Math.max(8 * period, croSpan * 1.25));
+    } else {
+      // RC Oscillator (e.g. RC Phase Shift): estimate f0 from small timing caps & feedback resistors
+      const smallCaps = caps.filter((c) => c.c <= 0.5e-6).map((c) => c.c);
+      const tankC = smallCaps.length > 0 ? Math.min(...smallCaps) : 10e-9;
+      const fbRes = resistors
+        .map((r) => 1 / r.g)
+        .filter((rv) => rv >= 200 && rv <= 30000)
+        .sort((a, b) => a - b);
+      const rMid = fbRes.length > 0 ? fbRes[Math.floor(fbRes.length / 2)] : 4700;
+      const fEst = Math.max(80, Math.min(25000, 1 / (2 * Math.PI * rMid * tankC * Math.sqrt(10))));
+      const period = 1 / fEst;
+      const totalCycles = 55;
+      simDuration = totalCycles * period;
+      numSteps = 3300; // 60 steps/cycle
+      dt = simDuration / numSteps;
+      displayWindow = Math.min(simDuration * 0.45, Math.max(8 * period, croSpan * 1.25));
+    }
+  } else {
+    const f = Math.max(50, sigGen.frequency || 1000);
+    const period = 1 / f;
+    const hasCap = caps.length > 0;
+    const totalCycles = hasCap ? 14 : 10;
+    simDuration = totalCycles * period;
+    numSteps = Math.max(200, Math.min(2000, totalCycles * 90));
+    dt = simDuration / numSteps;
+    displayWindow = Math.min(simDuration, 10 * period);
+  }
+
+  // Trapezoidal rule avoids numerical damping in autonomous oscillators; Backward Euler eliminates step-to-step ringing on driven/switching circuits.
+  const useTrapezoidal = isAutonomousOsc && diodes.length === 0;
 
   const N = numVoltUnknowns;
   const A = new Float64Array(N * N);
@@ -383,13 +553,15 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
   };
 
   const stampCurrent = (i: number, j: number, curFromItoJ: number) => {
-    // Current flowing out of i and into j
     if (i >= 0) rhs[i] -= curFromItoJ;
     if (j >= 0) rhs[j] += curFromItoJ;
   };
 
   const getV = (idx: number, vec: Float64Array): number => (idx >= 0 ? vec[idx] : 0);
 
+  const allTimes: number[] = [];
+  const allCh1: number[] = [];
+  const allCh2: number[] = [];
   const times: number[] = [];
   const ch1Samples: number[] = [];
   const ch2Samples: number[] = [];
@@ -405,13 +577,13 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
   let displayCount = 0;
   let allConverged = true;
 
+  let acResponse: AcResponseResult | null = null;
   const displayStartTime = simDuration - displayWindow;
 
   // Solve time steps
   for (let step = 0; step <= numSteps; step++) {
     const t = step * dt;
 
-    // Reset diode/BJT previous-NR guess from V
     for (const d of diodes) {
       d.vPrev = getV(d.a, V) - getV(d.k, V);
     }
@@ -420,48 +592,78 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
       q.vbcPrev = q.polarity * (getV(q.b, V) - getV(q.c, V));
     }
 
-    const maxNrIters = diodes.length + bjts.length > 0 ? 35 : 1;
+    const maxNrIters = diodes.length + bjts.length > 0 ? 50 : 1;
     let stepConverged = true;
 
     for (let iter = 0; iter < maxNrIters; iter++) {
       A.fill(0);
       rhs.fill(0);
 
-      // GMIN to ground on every node to guarantee invertibility even for floating strips
       for (let i = 0; i < N; i++) {
         A[i * N + i] += GMIN;
       }
 
-      // Linear resistors
       for (const r of resistors) {
         stampConductance(r.a, r.b, r.g);
       }
 
-      // Voltage sources (Norton equivalents)
       for (const s of sources) {
         const g = 1 / s.rSeries;
         const vSrc = s.getValue(t);
         stampConductance(s.pNode, s.nNode, g);
-        // Current injected into pNode, drawn from nNode
         stampCurrent(s.nNode, s.pNode, vSrc * g);
       }
 
-      // Capacitors (Backward Euler: I = (C/dt)*(V - Vprev))
-      if (step > 0) {
-        for (const c of caps) {
-          const gEq = c.c / dt;
-          const iEq = gEq * c.vPrev;
-          stampConductance(c.a, c.b, gEq);
-          stampCurrent(c.a, c.b, -iEq); // Norton current from b to a
-        }
-      } else {
-        // At t=0, give capacitors small leak conductance so DC operating point starts cleanly
-        for (const c of caps) {
-          stampConductance(c.a, c.b, 1e-6);
+      // Power-on collector surge shock-excitation on step === 1 for autonomous oscillators
+      if (step === 1 && isAutonomousOsc) {
+        for (const q of bjts) {
+          stampCurrent(q.c, q.e, q.polarity * 0.006); // 6 mA startup surge
         }
       }
 
-      // Diodes & Zeners (1N4007 tuned for VK ≈ 0.70V at ~0.2mA clipper current)
+      // Capacitors
+      if (step > 0) {
+        for (const c of caps) {
+          if (useTrapezoidal && step > 1) {
+            const gEq = (2 * c.c) / dt;
+            const iEq = gEq * c.vPrev + c.iPrev;
+            stampConductance(c.a, c.b, gEq);
+            stampCurrent(c.a, c.b, -iEq);
+          } else {
+            const gEq = c.c / dt;
+            const iEq = gEq * c.vPrev;
+            stampConductance(c.a, c.b, gEq);
+            stampCurrent(c.a, c.b, -iEq);
+          }
+        }
+      } else {
+        for (const c of caps) {
+          stampConductance(c.a, c.b, 1e-9);
+        }
+      }
+
+      // Inductors
+      if (step > 0) {
+        for (const l of inds) {
+          if (useTrapezoidal && step > 1) {
+            const gEq = 1 / ((2 * l.l) / dt + 0.05);
+            const iEq = l.iPrev + gEq * l.vPrev;
+            stampConductance(l.a, l.b, gEq);
+            stampCurrent(l.a, l.b, iEq);
+          } else {
+            const gEq = 1 / (l.l / dt + 0.05);
+            const iEq = l.iPrev;
+            stampConductance(l.a, l.b, gEq);
+            stampCurrent(l.a, l.b, iEq);
+          }
+        }
+      } else {
+        for (const l of inds) {
+          stampConductance(l.a, l.b, 20); // 0.05 ohm DC winding resistance
+        }
+      }
+
+      // Diodes & Zeners
       const isD = 1.5e-11;
       const nVtD = 1.65 * VT;
       const vcritD = nVtD * Math.log(nVtD / (Math.SQRT2 * isD));
@@ -480,12 +682,10 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
         }
         d.vPrev = vd;
 
-        // Forward region
         const expF = safeExp(vd / nVtD, 25);
         let id = isD * (expF.val - 1);
         let gd = (isD / nVtD) * expF.deriv + 1e-9;
 
-        // Reverse Zener breakdown region
         if (d.vz > 0) {
           const vrev = -vd - (d.vz - 0.82);
           const expR = safeExp(vrev / nVtD, 20);
@@ -521,41 +721,28 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
         const gf = (q.is / nVtQ) * expBe.deriv;
         const gr = (q.is / nVtQ) * expBc.deriv;
 
-        // Currents entering C, B, E (multiplied by polarity p)
         const ic = q.polarity * (ifwd - irev * (1 + 1 / q.br));
         const ie = q.polarity * (-ifwd * (1 + 1 / q.bf) + irev);
         const ib = -(ic + ie);
 
-        // Linearized Jacobian conductances around (vbe, vbc)
-        // d(ic)/d(vbe) = p*gf, d(ic)/d(vbc) = -p*gr*(1+1/br)
-        // d(ie)/d(vbe) = -p*gf*(1+1/bf), d(ie)/d(vbc) = p*gr
-        // Using nodal stamps:
-        // Base-Emitter diode (B -> E)
         const gbe = gf / q.bf + 1e-9;
-        // Base-Collector diode (B -> C)
         const gbc = gr / q.br + 1e-9;
-        // Transconductance (C -> E controlled by V_BE)
         const gm = gf;
-        // Reverse transconductance (E -> C controlled by V_BC)
         const gmr = gr;
 
         stampConductance(q.b, q.e, gbe);
         stampConductance(q.b, q.c, gbc);
 
-        // Stamp gm: current gm * (Vb - Ve) from C to E
         if (q.c >= 0 && q.b >= 0) A[q.c * N + q.b] += gm;
         if (q.c >= 0 && q.e >= 0) A[q.c * N + q.e] -= gm;
         if (q.e >= 0 && q.b >= 0) A[q.e * N + q.b] -= gm;
         if (q.e >= 0 && q.e >= 0) A[q.e * N + q.e] += gm;
 
-        // Stamp gmr: current gmr * (Vb - Vc) from E to C
         if (q.e >= 0 && q.b >= 0) A[q.e * N + q.b] += gmr;
         if (q.e >= 0 && q.c >= 0) A[q.e * N + q.c] -= gmr;
         if (q.c >= 0 && q.b >= 0) A[q.c * N + q.b] -= gmr;
         if (q.c >= 0 && q.c >= 0) A[q.c * N + q.c] += gmr;
 
-        // Companion current sources I_eq = I_total - J * V_prev
-        // Actual V_b - V_e = p * vbe, V_b - V_c = p * vbc
         const vb_e = q.polarity * vbe;
         const vb_c = q.polarity * vbc;
         const icLin = gbc * -vb_c + gm * vb_e - gmr * vb_c;
@@ -580,7 +767,7 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
         if (diff > maxDiff) maxDiff = diff;
       }
       V.set(nextV);
-      if (maxDiff < 1e-4) {
+      if (maxDiff < 1e-6) {
         break;
       }
       if (iter === maxNrIters - 1) {
@@ -592,25 +779,53 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
       allConverged = false;
     }
 
-    // Update capacitor voltages
-    for (const c of caps) {
-      c.vPrev = getV(c.a, V) - getV(c.b, V);
+    // At step === 0 (DC operating point), compute small-signal AC Frequency Response if signal input & BJTs exist
+    if (step === 0 && sigConnected && croCh2Idx >= 0 && bjts.length > 0 && N > 0) {
+      acResponse = computeAcFrequencyResponse(N, sigP, sigN, croCh2Idx, resistors, caps, inds, sources, bjts, V);
     }
+
+    // Update capacitor & inductor states
+    for (const c of caps) {
+      const vNow = getV(c.a, V) - getV(c.b, V);
+      if (step === 1) {
+        c.iPrev = (c.c / dt) * (vNow - c.vPrev);
+      } else if (step > 1 && useTrapezoidal) {
+        const gEq = (2 * c.c) / dt;
+        c.iPrev = gEq * (vNow - c.vPrev) - c.iPrev;
+      }
+      c.vPrev = vNow;
+    }
+    for (const l of inds) {
+      const vNow = getV(l.a, V) - getV(l.b, V);
+      if (step === 0) {
+        l.iPrev = vNow * 20;
+      } else if (useTrapezoidal && step > 1) {
+        const gEq = 1 / ((2 * l.l) / dt + 0.05);
+        l.iPrev = gEq * (vNow + l.vPrev) + l.iPrev;
+      } else {
+        const gEq = 1 / (l.l / dt + 0.05);
+        l.iPrev = gEq * vNow + l.iPrev;
+      }
+      l.vPrev = vNow;
+    }
+
+    const vCh1Now = croCh1Idx >= 0 ? V[croCh1Idx] : 0;
+    const vCh2Now = croCh2Idx >= 0 ? V[croCh2Idx] : 0;
+    allTimes.push(t);
+    allCh1.push(vCh1Now);
+    allCh2.push(vCh2Now);
 
     // Record display samples
     if (t >= displayStartTime - 1e-12) {
       times.push(t - displayStartTime);
-      const vCh1 = croCh1Idx >= 0 ? V[croCh1Idx] : 0;
-      const vCh2 = croCh2Idx >= 0 ? V[croCh2Idx] : 0;
-      ch1Samples.push(vCh1);
-      ch2Samples.push(vCh2);
+      ch1Samples.push(vCh1Now);
+      ch2Samples.push(vCh2Now);
 
       for (let nid = 0; nid < netlist.nodeCount; nid++) {
         const idx = nodeToIdx[nid];
         allNodeSamples[nid].push(idx >= 0 ? V[idx] : 0);
       }
 
-      // Accumulate currents & DRB stats over display window
       for (const s of sources) {
         const vDiff = getV(s.pNode, V) - getV(s.nNode, V);
         const cur = (s.getValue(t) - vDiff) / s.rSeries;
@@ -619,10 +834,10 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
       }
 
       if (amm1A !== amm1B) {
-        amm1Sum += (getV(amm1A, V) - getV(amm1B, V)) * 10 * 1000; // mA
+        amm1Sum += (getV(amm1A, V) - getV(amm1B, V)) * 10 * 1000;
       }
       if (amm2A !== amm2B) {
-        amm2Sum += (getV(amm2A, V) - getV(amm2B, V)) * 10 * 1000; // mA
+        amm2Sum += (getV(amm2A, V) - getV(amm2B, V)) * 10 * 1000;
       }
       if (ammAcA !== ammAcB) {
         const iAc = (getV(ammAcA, V) - getV(ammAcB, V)) * 10 * 1000;
@@ -640,6 +855,25 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
     }
   }
 
+  // If autonomous oscillator started ringing at t>0 and damped out before displayWindow, show ring-down transient!
+  let finalTimes = times;
+  let finalCh1 = ch1Samples;
+  let finalCh2 = ch2Samples;
+  if (isAutonomousOsc && ch2Samples.length > 10 && allCh2.length > 40) {
+    const endVpp = Math.max(...ch2Samples) - Math.min(...ch2Samples);
+    const earlySlice = allCh2.slice(1, Math.min(allCh2.length, Math.floor(allCh2.length * 0.35)));
+    const earlyVpp = Math.max(...earlySlice) - Math.min(...earlySlice);
+    if (endVpp < 0.04 && earlyVpp > 0.02) {
+      const earlyEnd = Math.min(allTimes.length, Math.floor(allTimes.length * 0.35));
+      finalTimes = allTimes.slice(1, earlyEnd);
+      finalCh1 = allCh1.slice(1, earlyEnd);
+      finalCh2 = allCh2.slice(1, earlyEnd);
+      diagnostics.push(
+        'Damped oscillations detected (loop gain |Av·βF| < 1): decrease RE1 or increase amplifier gain to achieve sustained oscillations.'
+      );
+    }
+  }
+
   const count = Math.max(1, displayCount);
   const rpsCh1CurrentA = Math.abs(rps1CurSum / count);
   const rpsCh2CurrentA = Math.abs(rps2CurSum / count);
@@ -653,7 +887,6 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
   const drbVoltageRms = Math.sqrt(drbSqSum / count);
   const drbCurrentMa = (drbVoltageRms / drbR) * 1000;
 
-  // Summarize node voltages by representative strip key
   const nodeVoltages: CircuitWaveformResult['nodeVoltages'] = {};
   for (let nid = 0; nid < netlist.nodeCount; nid++) {
     const samples = allNodeSamples[nid];
@@ -679,7 +912,6 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
     }
   }
 
-  // Compute DMM reading
   const { reading: dmmReading, unit: dmmUnit } = computeDmmReading(
     dmm,
     components,
@@ -711,10 +943,13 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
     );
   }
 
+  const measuredFreqCh1Hz = measureFrequencyHz(finalTimes, finalCh1);
+  const measuredFreqCh2Hz = measureFrequencyHz(finalTimes, finalCh2);
+
   return {
-    times,
-    ch1: ch1Samples,
-    ch2: ch2Samples,
+    times: finalTimes,
+    ch1: finalCh1,
+    ch2: finalCh2,
     nodeVoltages,
     rpsCh1CurrentA,
     rpsCh2CurrentA,
@@ -728,8 +963,218 @@ export function runCircuitSimulation(input: SimulationInput): CircuitWaveformRes
     drbCurrentMa,
     dmmReading,
     dmmUnit,
+    measuredFreqCh1Hz,
+    measuredFreqCh2Hz,
+    acResponse,
     diagnostics,
     converged: allConverged,
+  };
+}
+
+/** Small-signal AC frequency response sweep (10 Hz – 100 MHz) around DC operating point */
+function computeAcFrequencyResponse(
+  N: number,
+  sigP: number,
+  sigN: number,
+  outIdx: number,
+  resistors: { a: number; b: number; g: number }[],
+  caps: { a: number; b: number; c: number }[],
+  inds: { a: number; b: number; l: number }[],
+  sources: VoltageSourceDef[],
+  bjts: { c: number; b: number; e: number; polarity: 1 | -1; bf: number; br: number; is: number; n: number }[],
+  V_dc: Float64Array
+): AcResponseResult | null {
+  const G = new Float64Array(N * N);
+  const Cmat = new Float64Array(N * N);
+  const getV = (idx: number) => (idx >= 0 ? V_dc[idx] : 0);
+
+  const stampG = (i: number, j: number, g: number) => {
+    if (i >= 0) G[i * N + i] += g;
+    if (j >= 0) G[j * N + j] += g;
+    if (i >= 0 && j >= 0) {
+      G[i * N + j] -= g;
+      G[j * N + i] -= g;
+    }
+  };
+  const stampC = (i: number, j: number, c: number) => {
+    if (i >= 0) Cmat[i * N + i] += c;
+    if (j >= 0) Cmat[j * N + j] += c;
+    if (i >= 0 && j >= 0) {
+      Cmat[i * N + j] -= c;
+      Cmat[j * N + i] -= c;
+    }
+  };
+
+  for (let i = 0; i < N; i++) G[i * N + i] += GMIN;
+  for (const r of resistors) stampG(r.a, r.b, r.g);
+  for (const s of sources) {
+    if (s.kind !== 'sig') stampG(s.pNode, s.nNode, 1 / s.rSeries);
+  }
+  for (const c of caps) stampC(c.a, c.b, c.c);
+
+  // Linearized BJT small-signal model + parasitic junction capacitances (Cpi=25pF, Cmu=4pF -> fT ~ 120-200MHz)
+  for (const q of bjts) {
+    const nVtQ = q.n * VT;
+    const vbe = q.polarity * (getV(q.b) - getV(q.e));
+    const vbc = q.polarity * (getV(q.b) - getV(q.c));
+    const expBe = safeExp(vbe / nVtQ);
+    const expBc = safeExp(vbc / nVtQ);
+    const gf = (q.is / nVtQ) * expBe.deriv;
+    const gr = (q.is / nVtQ) * expBc.deriv;
+    const gbe = gf / q.bf + 1e-9;
+    const gbc = gr / q.br + 1e-9;
+    stampG(q.b, q.e, gbe);
+    stampG(q.b, q.c, gbc);
+    if (q.c >= 0 && q.b >= 0) G[q.c * N + q.b] += gf;
+    if (q.c >= 0 && q.e >= 0) G[q.c * N + q.e] -= gf;
+    if (q.e >= 0 && q.b >= 0) G[q.e * N + q.b] -= gf;
+    if (q.e >= 0 && q.e >= 0) G[q.e * N + q.e] += gf;
+    if (q.e >= 0 && q.b >= 0) G[q.e * N + q.b] += gr;
+    if (q.e >= 0 && q.c >= 0) G[q.e * N + q.c] -= gr;
+    if (q.c >= 0 && q.b >= 0) G[q.c * N + q.b] -= gr;
+    if (q.c >= 0 && q.c >= 0) G[q.c * N + q.c] += gr;
+
+    stampC(q.b, q.e, 25e-12);
+    stampC(q.b, q.c, 4e-12);
+  }
+
+  const freqs: number[] = [];
+  const gainLinear: number[] = [];
+  const gainDb: number[] = [];
+  const Ar = new Float64Array(N * N);
+  const Ai = new Float64Array(N * N);
+  const br = new Float64Array(N);
+  const bi = new Float64Array(N);
+
+  const numPts = 49; // 10 Hz to 100 MHz (7 decades)
+  for (let p = 0; p < numPts; p++) {
+    const f = Math.pow(10, 1 + (7 * p) / (numPts - 1));
+    const w = 2 * Math.PI * f;
+    Ar.set(G);
+    for (let i = 0; i < N * N; i++) Ai[i] = w * Cmat[i];
+
+    // Add inductors as jwL -> admittance 1/(R_w + jwL)
+    for (const l of inds) {
+      const rw = 0.05;
+      const xl = w * l.l;
+      const denom = rw * rw + xl * xl;
+      const grL = rw / denom;
+      const giL = -xl / denom;
+      if (l.a >= 0) {
+        Ar[l.a * N + l.a] += grL;
+        Ai[l.a * N + l.a] += giL;
+      }
+      if (l.b >= 0) {
+        Ar[l.b * N + l.b] += grL;
+        Ai[l.b * N + l.b] += giL;
+      }
+      if (l.a >= 0 && l.b >= 0) {
+        Ar[l.a * N + l.b] -= grL;
+        Ar[l.b * N + l.a] -= grL;
+        Ai[l.a * N + l.b] -= giL;
+        Ai[l.b * N + l.a] -= giL;
+      }
+    }
+
+    br.fill(0);
+    bi.fill(0);
+    if (sigP >= 0) br[sigP] += 1;
+    if (sigN >= 0) br[sigN] -= 1;
+
+    const sol = solveComplexLinear(Ar, Ai, br, bi, N);
+    if (!sol) continue;
+
+    const vinR = (sigP >= 0 ? sol.xr[sigP] : 0) - (sigN >= 0 ? sol.xr[sigN] : 0);
+    const vinI = (sigP >= 0 ? sol.xi[sigP] : 0) - (sigN >= 0 ? sol.xi[sigN] : 0);
+    const voutR = sol.xr[outIdx];
+    const voutI = sol.xi[outIdx];
+    const vinMag = Math.hypot(vinR, vinI);
+    const voutMag = Math.hypot(voutR, voutI);
+    const gain = vinMag > 1e-12 ? voutMag / vinMag : 0;
+
+    freqs.push(f);
+    gainLinear.push(gain);
+    gainDb.push(gain > 1e-6 ? 20 * Math.log10(gain) : -120);
+  }
+
+  if (freqs.length === 0) return null;
+
+  let maxIdx = 0;
+  for (let i = 1; i < gainLinear.length; i++) {
+    if (gainLinear[i] > gainLinear[maxIdx]) maxIdx = i;
+  }
+  const midbandGain = gainLinear[maxIdx];
+  const midbandGainDb = gainDb[maxIdx];
+  const cutoffDb = midbandGainDb - 3.0103;
+
+  // Interpolate fL and fH
+  let fL: number | null = null;
+  for (let i = maxIdx; i > 0; i--) {
+    if (gainDb[i] >= cutoffDb && gainDb[i - 1] < cutoffDb) {
+      const frac = (cutoffDb - gainDb[i - 1]) / Math.max(1e-6, gainDb[i] - gainDb[i - 1]);
+      fL = Math.pow(10, Math.log10(freqs[i - 1]) + frac * (Math.log10(freqs[i]) - Math.log10(freqs[i - 1])));
+      break;
+    }
+  }
+  let fH: number | null = null;
+  for (let i = maxIdx; i < freqs.length - 1; i++) {
+    if (gainDb[i] >= cutoffDb && gainDb[i + 1] < cutoffDb) {
+      const frac = (cutoffDb - gainDb[i + 1]) / Math.max(1e-6, gainDb[i] - gainDb[i + 1]);
+      fH = Math.pow(10, Math.log10(freqs[i + 1]) + frac * (Math.log10(freqs[i]) - Math.log10(freqs[i + 1])));
+      break;
+    }
+  }
+
+  // Zin and Zout at midband frequency
+  const wMid = 2 * Math.PI * freqs[maxIdx];
+  Ar.set(G);
+  for (let i = 0; i < N * N; i++) Ai[i] = wMid * Cmat[i];
+  br.fill(0);
+  bi.fill(0);
+  if (sigP >= 0) br[sigP] += 1;
+  if (sigN >= 0) br[sigN] -= 1;
+  let zinOhms: number | null = null;
+  const solZin = solveComplexLinear(Ar, Ai, br, bi, N);
+  if (solZin) {
+    const vr = (sigP >= 0 ? solZin.xr[sigP] : 0) - (sigN >= 0 ? solZin.xr[sigN] : 0);
+    const vi = (sigP >= 0 ? solZin.xi[sigP] : 0) - (sigN >= 0 ? solZin.xi[sigN] : 0);
+    zinOhms = Math.hypot(vr, vi);
+  }
+
+  let zoutOhms: number | null = null;
+  Ar.set(G);
+  for (let i = 0; i < N * N; i++) Ai[i] = wMid * Cmat[i];
+  // Short sigP to sigN with 1000 S so input source is zeroed
+  const gShort = 1000;
+  if (sigP >= 0) Ar[sigP * N + sigP] += gShort;
+  if (sigN >= 0) Ar[sigN * N + sigN] += gShort;
+  if (sigP >= 0 && sigN >= 0) {
+    Ar[sigP * N + sigN] -= gShort;
+    Ar[sigN * N + sigP] -= gShort;
+  }
+  br.fill(0);
+  bi.fill(0);
+  br[outIdx] = 1;
+  const solZout = solveComplexLinear(Ar, Ai, br, bi, N);
+  if (solZout) {
+    zoutOhms = Math.hypot(solZout.xr[outIdx], solZout.xi[outIdx]);
+  }
+
+  const bandwidth = fL !== null && fH !== null ? fH - fL : fH;
+  const gbw = bandwidth !== null ? midbandGain * bandwidth : null;
+
+  return {
+    freqs,
+    gainDb,
+    gainLinear,
+    midbandGain,
+    midbandGainDb,
+    fL,
+    fH,
+    bandwidth,
+    gbw,
+    zinOhms,
+    zoutOhms,
   };
 }
 
@@ -844,6 +1289,12 @@ function computeDmmReading(
         if ((na === posNode && nb === comNode) || (nb === posNode && na === comNode)) {
           totalG += 1 / Math.max(0.1, c.value);
         }
+      } else if (c.type === 'inductor' && c.pins.length >= 2) {
+        const na = netlist.getNode(c.pins[0]);
+        const nb = netlist.getNode(c.pins[1]);
+        if ((na === posNode && nb === comNode) || (nb === posNode && na === comNode)) {
+          totalG += 20; // 0.05 ohm DC winding resistance
+        }
       }
     }
     const drbNA = netlist.getNode('inst:DRB_A');
@@ -852,7 +1303,6 @@ function computeDmmReading(
       totalG += 1 / drbR;
     }
     if (totalG === 0) {
-      // Fallback: check node voltage diff if unused
       void lastV;
       void nodeToIdx;
       return { reading: '1   ', unit: 'Ω OL' };
@@ -865,9 +1315,11 @@ function computeDmmReading(
   }
 
   if (dmm.mode === 'HFE') {
-    const hasPnp = components.some((c) => c.type === 'pnp_sk100');
-    const hasTip = components.some((c) => c.type === 'npn_tip122');
-    return { reading: hasTip ? '800' : hasPnp ? '152' : '160', unit: 'hFE' };
+    const placedBjt = components.find((c) => c.type === 'npn_sl100' || c.type === 'pnp_sk100' || c.type === 'npn_tip122');
+    if (placedBjt) {
+      return { reading: String(Math.round(placedBjt.value || 150)), unit: 'hFE' };
+    }
+    return { reading: '0', unit: 'hFE' };
   }
 
   return { reading: '0.00', unit: '' };

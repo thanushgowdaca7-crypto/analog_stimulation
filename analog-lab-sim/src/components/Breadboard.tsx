@@ -130,19 +130,24 @@ function getResistorBands(ohms: number): [string, string, string, string] {
 
 export function formatComponentValue(comp: PlacedComponent): string {
   if (comp.type === 'resistor') {
-    if (comp.value >= 1e6) return `${(comp.value / 1e6).toFixed(1)}MΩ`;
+    if (comp.value >= 1e6) return `${Number((comp.value / 1e6).toFixed(2))}MΩ`;
     if (comp.value >= 1e3) return `${Number((comp.value / 1e3).toFixed(2))}kΩ`;
-    return `${comp.value}Ω`;
+    return `${Number(comp.value.toFixed(1))}Ω`;
   }
   if (comp.type === 'capacitor') {
-    if (comp.value >= 1e-3) return `${(comp.value * 1e3).toFixed(1)}mF`;
+    if (comp.value >= 1e-3) return `${Number((comp.value * 1e3).toFixed(2))}mF`;
     if (comp.value >= 1e-6) return `${Number((comp.value * 1e6).toFixed(2))}µF`;
-    return `${Number((comp.value * 1e9).toFixed(1))}nF`;
+    return `${Number((comp.value * 1e9).toFixed(2))}nF`;
+  }
+  if (comp.type === 'inductor') {
+    if (comp.value >= 1) return `${Number(comp.value.toFixed(2))}H`;
+    if (comp.value >= 1e-3) return `${Number((comp.value * 1e3).toFixed(2))}mH`;
+    return `${Number((comp.value * 1e6).toFixed(1))}µH`;
   }
   if (comp.type === 'zener') return `${comp.value}V Z`;
   if (comp.type === 'diode') return comp.partNumber || '1N4007';
-  if (comp.type === 'npn_sl100') return 'SL100';
-  if (comp.type === 'pnp_sk100') return 'SK100';
+  if (comp.type === 'npn_sl100') return `${comp.partNumber || 'SL100'} β${Math.round(comp.value || 150)}`;
+  if (comp.type === 'pnp_sk100') return `${comp.partNumber || 'SK100'} β${Math.round(comp.value || 150)}`;
   if (comp.type === 'npn_tip122') return 'TIP122';
   return comp.label;
 }
@@ -423,13 +428,35 @@ export const Breadboard: React.FC<BreadboardProps> = ({
             </g>
           )}
 
-          {comp.type === 'capacitor' && (
+          {comp.type === 'capacitor' &&
+            (comp.value < 0.5e-6 ? (
+              <g>
+                {/* Ceramic / Polyester disc capacitor for nF range */}
+                <ellipse cx={0} cy={0} rx={12} ry={8} fill="#d97706" stroke="#92400e" strokeWidth={1} />
+                <text x={0} y={2.5} textAnchor="middle" fontSize={6.5} fill="#fef3c7" fontWeight="bold">
+                  C
+                </text>
+              </g>
+            ) : (
+              <g>
+                {/* Electrolytic cap: pin[0]=+ (-x), pin[1]=- (+x) */}
+                <rect x={-15} y={-8} width={30} height={16} rx={3} fill="#1d4ed8" stroke="#1e3a8a" strokeWidth={1} />
+                <rect x={8} y={-8} width={6} height={16} rx={1} fill="#bfdbfe" />
+                <text x={-11} y={3} fontSize={9} fill="#ffffff" fontWeight="bold">+</text>
+                <text x={9.5} y={3} fontSize={9} fill="#1e3a8a" fontWeight="bold">-</text>
+              </g>
+            ))}
+
+          {comp.type === 'inductor' && (
             <g>
-              {/* Electrolytic cap: pin[0]=+ (-x), pin[1]=- (+x) */}
-              <rect x={-15} y={-8} width={30} height={16} rx={3} fill="#1d4ed8" stroke="#1e3a8a" strokeWidth={1} />
-              <rect x={8} y={-8} width={6} height={16} rx={1} fill="#bfdbfe" />
-              <text x={-11} y={3} fontSize={9} fill="#ffffff" fontWeight="bold">+</text>
-              <text x={9.5} y={3} fontSize={9} fill="#1e3a8a" fontWeight="bold">-</text>
+              {/* Axial molded RF choke / inductor coil */}
+              <rect x={-15} y={-6.5} width={30} height={13} rx={4} fill="#15803d" stroke="#14532d" strokeWidth={0.9} />
+              <path
+                d="M -11 0 Q -8 -7 -5 0 Q -2 -7 1 0 Q 4 -7 7 0 Q 10 -7 12 0"
+                fill="none"
+                stroke="#fde047"
+                strokeWidth={1.6}
+              />
             </g>
           )}
         </g>

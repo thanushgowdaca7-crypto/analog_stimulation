@@ -233,28 +233,56 @@ export function buildComponentMesh(
     cathodeBand.position.z = 0.09;
     bodyGroup.add(body, cathodeBand);
   } else if (comp.type === 'capacitor') {
-    // Electrolytic upright cylindrical cap centered above mid
-    const isLarge = comp.value >= 100e-6;
-    const r = isLarge ? 0.16 : 0.11;
-    const h = isLarge ? 0.42 : 0.28;
-    const can = new THREE.Mesh(
-      new THREE.CylinderGeometry(r, r, h, 20),
-      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.38, transparent, opacity })
+    if (comp.value < 0.5e-6) {
+      // Ceramic disc / film capacitor for nF range
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.055, 18),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42, transparent, opacity })
+      );
+      disc.rotation.z = Math.PI / 2;
+      disc.position.y = 0.13;
+      disc.castShadow = !isGhost;
+      bodyGroup.add(disc);
+    } else {
+      // Electrolytic upright cylindrical cap centered above mid
+      const isLarge = comp.value >= 100e-6;
+      const r = isLarge ? 0.16 : 0.11;
+      const h = isLarge ? 0.42 : 0.28;
+      const can = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r, h, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.38, transparent, opacity })
+      );
+      can.position.y = h / 2 + 0.02;
+      can.castShadow = !isGhost;
+      const topVent = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.015, 20),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25, transparent, opacity })
+      );
+      topVent.position.y = h + 0.022;
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, h * 0.85, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0xbfdbfe, transparent, opacity })
+      );
+      stripe.position.set(0, h / 2 + 0.02, r - 0.01);
+      bodyGroup.add(can, topVent, stripe);
+    }
+  } else if (comp.type === 'inductor') {
+    // Green axial choke body with copper coil windings
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.34, 16),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45, transparent, opacity })
     );
-    can.position.y = h / 2 + 0.02;
-    can.castShadow = !isGhost;
-    const topVent = new THREE.Mesh(
-      new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.015, 20),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25, transparent, opacity })
-    );
-    topVent.position.y = h + 0.022;
-    // Polarity stripe on pin[1] (-) side
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, h * 0.85, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0xbfdbfe, transparent, opacity })
-    );
-    stripe.position.set(0, h / 2 + 0.02, r - 0.01);
-    bodyGroup.add(can, topVent, stripe);
+    body.rotation.x = Math.PI / 2;
+    body.castShadow = !isGhost;
+    bodyGroup.add(body);
+    [-0.1, -0.04, 0.02, 0.08].forEach((zOff) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.086, 0.012, 8, 16),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.3, transparent, opacity })
+      );
+      ring.position.z = zOff;
+      bodyGroup.add(ring);
+    });
   }
 
   bodyGroup.traverse((obj) => {

@@ -47,7 +47,7 @@ const ChannelPanel: React.FC<ChannelPanelProps> = ({
     const parsed = parseFloat(raw);
     if (Number.isNaN(parsed)) return;
     const isNeg = parsed < 0 || raw.trim().startsWith('-');
-    const clamped = Math.min(30, Math.max(0, Number(Math.abs(parsed).toFixed(2))));
+    const clamped = Math.min(32, Math.max(0, Number(Math.abs(parsed).toFixed(2))));
     onChangeVoltage(clamped, isNeg ? true : false);
   };
 
@@ -74,8 +74,8 @@ const ChannelPanel: React.FC<ChannelPanelProps> = ({
         <div className="flex items-center gap-0.5">
           <input
             type="number"
-            min={-30}
-            max={30}
+            min={-32}
+            max={32}
             step={0.01}
             value={draft}
             onFocus={() => setEditing(true)}
@@ -98,7 +98,7 @@ const ChannelPanel: React.FC<ChannelPanelProps> = ({
         <input
           type="range"
           min={0.05}
-          max={1.0}
+          max={2.0}
           step={0.05}
           value={currentLimit}
           onChange={(e) => onChangeCurrentLimit(Number(e.target.value))}
@@ -114,10 +114,10 @@ const ChannelPanel: React.FC<ChannelPanelProps> = ({
         <input
           type="range"
           min={0}
-          max={30}
+          max={32}
           step={1}
           value={coarse}
-          onChange={(e) => onChangeVoltage(Math.min(30, Number((Number(e.target.value) + fine).toFixed(2))))}
+          onChange={(e) => onChangeVoltage(Math.min(32, Number((Number(e.target.value) + fine).toFixed(2))))}
           className="w-full accent-slate-800"
         />
       </div>
@@ -133,7 +133,7 @@ const ChannelPanel: React.FC<ChannelPanelProps> = ({
           max={0.99}
           step={0.01}
           value={fine}
-          onChange={(e) => onChangeVoltage(Math.min(30, Number((coarse + Number(e.target.value)).toFixed(2))))}
+          onChange={(e) => onChangeVoltage(Math.min(32, Number((coarse + Number(e.target.value)).toFixed(2))))}
           className="w-full accent-slate-600"
         />
       </div>
@@ -176,11 +176,11 @@ export const PowerSupply: React.FC<PowerSupplyProps> = ({ rps, setRps, simResult
       {/* Top Plate */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-400">
         <div className="flex items-center gap-2.5">
-          <div className="px-2.5 py-0.5 rounded-full border-2 border-[#1e40af] text-[#1e40af] font-black text-xs tracking-wider bg-white/70">
-            SS LAB
+          <div className="px-2.5 py-0.5 rounded-full border-2 border-[#15803d] text-[#15803d] font-black text-xs tracking-wider bg-white/80">
+            Aplab
           </div>
           <span className="font-bold text-xs sm:text-sm tracking-tight text-slate-800">
-            DUAL CHANNEL REGULATED POWER SUPPLY <span className="font-mono">SRPS-30V-1A</span>
+            REGULATED DC POWER SUPPLY <span className="font-mono">TD3202M (0–32V, 2A)</span>
           </span>
         </div>
         <div className="flex items-center gap-2">

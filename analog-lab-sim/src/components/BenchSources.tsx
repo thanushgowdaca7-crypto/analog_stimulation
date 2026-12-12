@@ -42,14 +42,30 @@ export const BenchSources: React.FC<BenchSourcesProps> = ({
     setDrb({ dials: [d4, d3, d2, d1, d0] });
   };
 
+  const freqMax =
+    sigGen.frequency <= 30
+      ? 30
+      : sigGen.frequency <= 300
+      ? 300
+      : sigGen.frequency <= 3000
+      ? 3000
+      : sigGen.frequency <= 30000
+      ? 30000
+      : sigGen.frequency <= 300000
+      ? 300000
+      : 3000000;
+  const freqMin = Math.max(10, Math.round(freqMax / 30));
+  const freqStep = Math.max(1, Math.round(freqMax / 300));
+  const isMvAmp = sigGen.amplitudeVpp < 1;
+
   return (
     <div className="flex flex-col gap-3">
-      {/* SIGNAL GENERATOR */}
+      {/* PHYSITECH 3 MHz FUNCTION GENERATOR */}
       <div className="bg-slate-800 border border-slate-600 rounded-xl p-3 text-slate-100 shadow-md">
         <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
           <div>
-            <div className="text-xs font-bold text-amber-300">SIGNAL GENERATOR (1 MHz)</div>
-            <div className="text-[10px] text-slate-400">Terminals: SIG + / SIG GND</div>
+            <div className="text-xs font-bold text-amber-300">PHYSITECH 3 MHz FUNCTION GENERATOR</div>
+            <div className="text-[10px] text-slate-400">PHY 304FGT • Terminals: SIG + / SIG GND</div>
           </div>
           <button
             onClick={() => setSigGen((s) => ({ ...s, powerOn: !s.powerOn }))}
@@ -63,10 +79,27 @@ export const BenchSources: React.FC<BenchSourcesProps> = ({
           </button>
         </div>
 
-        <div className="bg-[#0a1e16] border border-slate-700 rounded px-2.5 py-1.5 mb-2 font-mono flex items-center justify-between">
-          <span className="text-emerald-400 font-bold text-sm">{sigGen.frequency} Hz</span>
-          <span className="text-sky-300 font-bold text-sm">{sigGen.amplitudeVpp.toFixed(2)} Vp-p</span>
-          <span className="text-amber-300 text-xs uppercase">{sigGen.waveform}</span>
+        {/* Yellow-green backlit LCD matching Physitech PHY 304FGT */}
+        <div className="bg-[#a3b82e] border-2 border-slate-900 rounded px-2.5 py-1.5 mb-2 font-mono text-slate-950 shadow-inner">
+          <div className="flex items-center justify-between text-xs font-black">
+            <span>
+              FREQ:{' '}
+              {sigGen.frequency >= 1e6
+                ? `${(sigGen.frequency / 1e6).toFixed(3)} MHz`
+                : sigGen.frequency >= 1e3
+                ? `${(sigGen.frequency / 1e3).toFixed(3)} kHz`
+                : `${sigGen.frequency} Hz`}
+            </span>
+            <span className="uppercase">{sigGen.waveform}</span>
+          </div>
+          <div className="flex items-center justify-between text-xs font-black mt-0.5">
+            <span>
+              AMP: {isMvAmp ? `${Math.round(sigGen.amplitudeVpp * 1000)} mVp-p` : `${sigGen.amplitudeVpp.toFixed(2)} Vp-p`}
+            </span>
+            <span className="text-[10px]">
+              Vp = {sigGen.amplitudeVpp < 2 ? `${(sigGen.amplitudeVpp * 500).toFixed(0)} mV` : `${(sigGen.amplitudeVpp / 2).toFixed(2)} V`}
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-1 mb-2 text-[11px]">
@@ -85,32 +118,108 @@ export const BenchSources: React.FC<BenchSourcesProps> = ({
           ))}
         </div>
 
+        {/* Range Switch Buttons matching 30 / 300 / 3K / 30K / 300K / 3M */}
+        <div className="mb-2">
+          <div className="text-[10px] text-slate-400 mb-1">RANGE SWITCH:</div>
+          <div className="grid grid-cols-6 gap-1 text-[10px] font-mono">
+            {[
+              { max: 30, def: 20, label: '30' },
+              { max: 300, def: 150, label: '300' },
+              { max: 3000, def: 1000, label: '3K' },
+              { max: 30000, def: 5000, label: '30K' },
+              { max: 300000, def: 100000, label: '300K' },
+              { max: 3000000, def: 1000000, label: '3M' },
+            ].map((r) => (
+              <button
+                key={r.label}
+                onClick={() => setSigGen((s) => ({ ...s, frequency: r.def }))}
+                className={`py-0.5 rounded font-bold border ${
+                  freqMax === r.max
+                    ? 'bg-emerald-600 text-white border-emerald-400'
+                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-col gap-1.5 text-[11px]">
           <div>
-            <div className="flex justify-between text-slate-300">
+            <div className="flex items-center justify-between text-slate-300 gap-2">
               <span>Frequency (Hz)</span>
-              <span className="font-mono">{sigGen.frequency} Hz</span>
+              <input
+                type="number"
+                min={10}
+                max={3000000}
+                step={freqStep}
+                value={sigGen.frequency}
+                onChange={(e) =>
+                  setSigGen((s) => ({
+                    ...s,
+                    frequency: Math.max(10, Math.min(3000000, Number(e.target.value) || 1000)),
+                  }))
+                }
+                className="w-24 bg-slate-900 border border-slate-600 rounded px-1.5 py-0.5 font-mono text-right text-emerald-300"
+              />
             </div>
             <input
               type="range"
-              min={100}
-              max={10000}
-              step={100}
-              value={sigGen.frequency}
+              min={freqMin}
+              max={freqMax}
+              step={freqStep}
+              value={Math.min(freqMax, Math.max(freqMin, sigGen.frequency))}
               onChange={(e) => setSigGen((s) => ({ ...s, frequency: Number(e.target.value) }))}
               className="w-full accent-emerald-400"
             />
           </div>
           <div>
-            <div className="flex justify-between text-slate-300">
+            <div className="flex items-center justify-between text-slate-300 gap-2">
               <span>Amplitude (Vp-p)</span>
-              <span className="font-mono">{sigGen.amplitudeVpp.toFixed(2)} Vp-p (Vp={(sigGen.amplitudeVpp / 2).toFixed(2)}V)</span>
+              <input
+                type="number"
+                min={0.005}
+                max={20}
+                step={sigGen.amplitudeVpp < 0.5 ? 0.005 : 0.1}
+                value={Number(sigGen.amplitudeVpp.toFixed(3))}
+                onChange={(e) =>
+                  setSigGen((s) => ({
+                    ...s,
+                    amplitudeVpp: Math.max(0.002, Math.min(20, Number(e.target.value) || 0.1)),
+                  }))
+                }
+                className="w-24 bg-slate-900 border border-slate-600 rounded px-1.5 py-0.5 font-mono text-right text-sky-300"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1 my-1">
+              {[
+                { v: 0.01, l: '10mV' },
+                { v: 0.05, l: '50mV' },
+                { v: 0.114, l: '114mV' },
+                { v: 0.5, l: '0.5V' },
+                { v: 2, l: '2V' },
+                { v: 7.72, l: '7.72V' },
+                { v: 8, l: '8V' },
+              ].map((a) => (
+                <button
+                  key={a.l}
+                  onClick={() => setSigGen((s) => ({ ...s, amplitudeVpp: a.v }))}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                    Math.abs(sigGen.amplitudeVpp - a.v) < 0.002
+                      ? 'bg-sky-500 text-slate-950 font-bold'
+                      : 'bg-slate-900 text-slate-300 border border-slate-700'
+                  }`}
+                >
+                  {a.l}
+                </button>
+              ))}
             </div>
             <input
               type="range"
-              min={0.5}
-              max={20}
-              step={0.1}
+              min={sigGen.amplitudeVpp <= 0.5 ? 0.005 : 0.1}
+              max={sigGen.amplitudeVpp <= 0.5 ? 0.5 : 20}
+              step={sigGen.amplitudeVpp <= 0.5 ? 0.005 : 0.1}
               value={sigGen.amplitudeVpp}
               onChange={(e) => setSigGen((s) => ({ ...s, amplitudeVpp: Number(e.target.value) }))}
               className="w-full accent-sky-400"

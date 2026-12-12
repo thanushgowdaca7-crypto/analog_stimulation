@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Camera, Maximize2, X } from 'lucide-react';
+import { AlertTriangle, Camera, Eraser, Maximize2, Minimize2, RotateCcw, Wrench, X } from 'lucide-react';
 import type {
   AnchorId,
   CircuitWaveformResult,
@@ -62,6 +62,9 @@ interface LabBench3DProps {
   onAnchorClickForWire: (anchor: AnchorId) => void;
   onQuickDmmProbe: (anchor: AnchorId, probe: 'pos' | 'com') => void;
   onRotateTool: () => void;
+  componentTray?: React.ReactNode;
+  onClearBreadboard?: () => void;
+  onResetPreset?: () => void;
 }
 
 type CameraPresetId = 'overview' | 'breadboard' | 'cro' | 'rps' | 'dmm' | 'drb' | 'ammeters';
@@ -99,11 +102,16 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
   onAnchorClickForWire,
   onQuickDmmProbe,
   onRotateTool,
+  componentTray,
+  onClearBreadboard,
+  onResetPreset,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [hoveredAnchor, setHoveredAnchor] = useState<AnchorId | null>(null);
   const [focusedInstrument, setFocusedInstrument] = useState<BenchInstrumentFocus | null>(null);
   const [activeCam, setActiveCam] = useState<CameraPresetId>('overview');
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [showTrayOverlay, setShowTrayOverlay] = useState(true);
 
   // Latest props ref so 3D event listeners always read fresh React state
   const latestRef = useRef({
@@ -556,9 +564,15 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
   void BENCH_POSITIONS;
 
   return (
-    <div className="relative bg-slate-950 border border-slate-700 rounded-xl overflow-hidden shadow-2xl">
+    <div
+      className={
+        isMaximized
+          ? 'fixed inset-0 z-50 bg-slate-950 flex flex-col overflow-hidden'
+          : 'relative bg-slate-950 border border-slate-700 rounded-xl overflow-hidden shadow-2xl'
+      }
+    >
       {/* Top Camera Preset Bar (fixed layout, never shifts height on hover) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-900/95 border-b border-slate-800 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-900/95 border-b border-slate-800 text-xs shrink-0">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="flex items-center gap-1 font-bold text-emerald-400">
             <Camera className="w-3.5 h-3.5" /> Camera:
@@ -578,49 +592,118 @@ export const LabBench3D: React.FC<LabBench3DProps> = ({
           ))}
         </div>
 
-        {activeTool.kind === 'place' && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {activeTool.kind === 'place' && (
+            <button
+              onClick={onRotateTool}
+              className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold shrink-0"
+            >
+              Rotate (R) {activeTool.rotation}°
+            </button>
+          )}
+          {isMaximized && componentTray && (
+            <button
+              onClick={() => setShowTrayOverlay((s) => !s)}
+              className={`flex items-center gap-1 px-2.5 py-0.5 rounded font-semibold border transition ${
+                showTrayOverlay
+                  ? 'bg-amber-500 text-slate-950 border-amber-300'
+                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5" /> {showTrayOverlay ? 'Hide Tray' : 'Component Tray'}
+            </button>
+          )}
+          {isMaximized && onClearBreadboard && (
+            <button
+              onClick={onClearBreadboard}
+              className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-semibold"
+            >
+              <Eraser className="w-3.5 h-3.5" /> Blank Board
+            </button>
+          )}
+          {isMaximized && onResetPreset && (
+            <button
+              onClick={onResetPreset}
+              className="flex items-center gap-1 px-2 py-0.5 rounded bg-sky-700 hover:bg-sky-600 text-white font-semibold"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Preset
+            </button>
+          )}
           <button
-            onClick={onRotateTool}
-            className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold shrink-0"
+            onClick={() => setIsMaximized((m) => !m)}
+            className={`flex items-center gap-1 px-2.5 py-0.5 rounded font-bold border transition ${
+              isMaximized
+                ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400'
+            }`}
+            title={isMaximized ? 'Exit Full-Page 3D View' : 'Maximize 3D View to Full Page'}
           >
-            Rotate (R) {activeTool.rotation}°
+            {isMaximized ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" /> Exit Full Page
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" /> Maximize Full Page
+              </>
+            )}
           </button>
-        )}
+        </div>
       </div>
 
-      {/* 3D WebGL Canvas with Non-Shifting Floating Hover Pill */}
-      <div className="relative w-full h-[540px] sm:h-[600px] [contain:layout_paint]">
-        <div ref={mountRef} className="w-full h-full" />
-        <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-slate-700/80 text-[11px] font-mono">
-          {hoveredAnchor ? (
-            <span className="text-sky-300">
-              {formatHoleLabel(hoveredAnchor)}
-              {hoveredV && ` • DC ${hoveredV.dc.toFixed(2)}V | Vpp ${(hoveredV.max - hoveredV.min).toFixed(2)}V`}
-            </span>
-          ) : (
-            <span className="text-slate-400 font-sans">
-              Drag to orbit • Scroll to zoom • Click any 3D instrument to open controls
-            </span>
-          )}
+      {/* Diagnostics Banner inside Full-Page Mode */}
+      {isMaximized && simResult.diagnostics.length > 0 && (
+        <div className="bg-amber-950/90 border-b border-amber-600/60 px-3 py-1.5 flex items-center gap-2 text-xs text-amber-200 shrink-0">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+            {simResult.diagnostics.map((d, i) => (
+              <span key={i}>{d}</span>
+            ))}
+          </div>
         </div>
-        {pendingAnchor && (
-          <div className="pointer-events-none absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-500/70 text-[11px] font-mono text-amber-200">
-            Wiring from {formatHoleLabel(pendingAnchor)} → click destination hole or jack (Esc to cancel)
+      )}
+
+      {/* 3D WebGL Canvas with Optional Left Component Tray in Full-Page Mode */}
+      <div className={isMaximized ? 'relative flex-1 min-h-0 flex' : 'relative w-full h-[540px] sm:h-[600px] [contain:layout_paint]'}>
+        {isMaximized && showTrayOverlay && componentTray && (
+          <div className="w-[300px] sm:w-[320px] h-full overflow-y-auto bg-slate-950/95 border-r border-slate-800 p-2.5 shrink-0 z-10">
+            {componentTray}
           </div>
         )}
+
+        <div className="relative flex-1 h-full min-w-0">
+          <div ref={mountRef} className="w-full h-full" />
+          <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/90 border border-slate-700/80 text-[11px] font-mono">
+            {hoveredAnchor ? (
+              <span className="text-sky-300">
+                {formatHoleLabel(hoveredAnchor)}
+                {hoveredV && ` • DC ${hoveredV.dc.toFixed(2)}V | Vpp ${(hoveredV.max - hoveredV.min).toFixed(2)}V`}
+              </span>
+            ) : (
+              <span className="text-slate-400 font-sans">
+                Drag to orbit • Scroll to zoom • Click any 3D instrument to open controls
+              </span>
+            )}
+          </div>
+          {pendingAnchor && (
+            <div className="pointer-events-none absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-500/70 text-[11px] font-mono text-amber-200">
+              Wiring from {formatHoleLabel(pendingAnchor)} → click destination hole or jack (Esc to cancel)
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Quick Instrument Strip along bottom of 3D view */}
-      <div className="bg-slate-900/95 border-t border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="bg-slate-900/95 border-t border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-slate-400 text-[11px] font-semibold mr-1">Open Equipment Panel:</span>
           {(
             [
-              { id: 'cro', label: 'CRO Oscilloscope' },
-              { id: 'rps', label: 'SS LAB SRPS-30V-1A' },
-              { id: 'ammeters', label: 'Ammeters & Output (2 DC + 1 AC)' },
+              { id: 'cro', label: 'GW INSTEK GOS-630FC' },
+              { id: 'rps', label: 'Aplab TD3202M RPS' },
+              { id: 'ammeters', label: 'Ammeters & Output' },
               { id: 'dmm', label: 'DT9205A Multimeter' },
-              { id: 'sigGen', label: 'Signal Generator' },
+              { id: 'sigGen', label: 'Physitech 3MHz Gen' },
               { id: 'drb', label: 'DRB Decade Box' },
               { id: 'xfmr', label: '230V Transformer' },
             ] as { id: BenchInstrumentFocus; label: string }[]

@@ -145,20 +145,32 @@ export const ComponentTray: React.FC<ComponentTrayProps> = ({
             isPlace('capacitor') ? 'bg-sky-700/80 border-sky-400' : 'bg-slate-800/80 border-slate-700 hover:bg-slate-800'
           }`}
         >
-          <div className="font-semibold text-blue-300">Capacitor (Pol.)</div>
-          <div className="text-[10px] text-slate-400">1µF / 470µF / 1000µF</div>
+          <div className="font-semibold text-blue-300">Capacitor (nF / µF)</div>
+          <div className="text-[10px] text-slate-400">10nF, 0.1µF, 1µF, 22µF...</div>
         </button>
 
         <button
           onClick={() =>
-            setActiveTool({ kind: 'place', type: 'npn_sl100', value: 150, partNumber: 'SL100', span: 4, rotation: 0 })
+            setActiveTool({ kind: 'place', type: 'inductor', value: 220e-6, span: 6, rotation: 0 })
+          }
+          className={`p-2 rounded-lg border text-left transition ${
+            isPlace('inductor') ? 'bg-sky-700/80 border-sky-400' : 'bg-slate-800/80 border-slate-700 hover:bg-slate-800'
+          }`}
+        >
+          <div className="font-semibold text-lime-300">Inductor (DIB / Choke)</div>
+          <div className="text-[10px] text-slate-400">22µH, 220µH, 1mH...</div>
+        </button>
+
+        <button
+          onClick={() =>
+            setActiveTool({ kind: 'place', type: 'npn_sl100', value: 250, partNumber: 'SL100', span: 4, rotation: 0 })
           }
           className={`p-2 rounded-lg border text-left transition ${
             isPlace('npn_sl100') ? 'bg-sky-700/80 border-sky-400' : 'bg-slate-800/80 border-slate-700 hover:bg-slate-800'
           }`}
         >
-          <div className="font-semibold text-cyan-300">SL100 (NPN)</div>
-          <div className="text-[10px] text-slate-400">TO-39 C-B-E (50V 0.5A)</div>
+          <div className="font-semibold text-cyan-300">NPN BJT (BC107/SL100)</div>
+          <div className="text-[10px] text-slate-400">Pins: C–B–E (β selectable)</div>
         </button>
 
         <button
@@ -170,19 +182,19 @@ export const ComponentTray: React.FC<ComponentTrayProps> = ({
           }`}
         >
           <div className="font-semibold text-purple-300">SK100 (PNP)</div>
-          <div className="text-[10px] text-slate-400">TO-39 C-B-E (50V 0.5A)</div>
+          <div className="text-[10px] text-slate-400">TO-39 C–B–E (50V 0.5A)</div>
         </button>
 
         <button
           onClick={() =>
             setActiveTool({ kind: 'place', type: 'npn_tip122', value: 800, partNumber: 'TIP122', span: 4, rotation: 0 })
           }
-          className={`col-span-2 p-2 rounded-lg border text-left transition ${
+          className={`p-2 rounded-lg border text-left transition ${
             isPlace('npn_tip122') ? 'bg-sky-700/80 border-sky-400' : 'bg-slate-800/80 border-slate-700 hover:bg-slate-800'
           }`}
         >
-          <div className="font-semibold text-emerald-300">TIP122 Power NPN Darlington (TO-220)</div>
-          <div className="text-[10px] text-slate-400">100V 5A Power Pass Transistor (B-C-E / C-B-E)</div>
+          <div className="font-semibold text-emerald-300">TIP122 Power NPN</div>
+          <div className="text-[10px] text-slate-400">TO-220 Darlington (5A)</div>
         </button>
       </div>
 
@@ -200,40 +212,133 @@ export const ComponentTray: React.FC<ComponentTrayProps> = ({
           </div>
 
           {activeTool.type === 'resistor' && (
-            <div className="flex flex-wrap gap-1">
-              {[100, 150, 220, 470, 1000, 4700, 10000, 47000].map((v) => (
-                <button
-                  key={v}
-                  onClick={() => setActiveTool({ ...activeTool, value: v })}
-                  className={`px-1.5 py-0.5 rounded text-[11px] font-mono ${
-                    activeTool.value === v ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-700 text-slate-200'
-                  }`}
-                >
-                  {v >= 1000 ? `${v / 1000}k` : v}Ω
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1">
+                {[100, 150, 220, 470, 598, 1000, 2470, 3000, 3750, 4510, 5570, 10000, 12000, 18000, 63800, 104700].map((v) => (
+                  <button
+                    key={v}
+                    onClick={() => setActiveTool({ ...activeTool, value: v })}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                      activeTool.value === v ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {v >= 1000 ? `${Number((v / 1000).toFixed(2))}k` : v}Ω
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-slate-400">Custom (Ω):</span>
+                <input
+                  type="number"
+                  min={1}
+                  step="any"
+                  value={activeTool.value}
+                  onChange={(e) => setActiveTool({ ...activeTool, value: Math.max(0.5, Number(e.target.value) || 1) })}
+                  className="w-24 bg-slate-900 border border-slate-600 rounded px-1.5 py-0.5 font-mono text-[11px] text-white"
+                />
+              </div>
             </div>
           )}
 
           {activeTool.type === 'capacitor' && (
-            <div className="flex flex-wrap gap-1">
-              {[
-                { v: 1e-6, l: '1µF' },
-                { v: 10e-6, l: '10µF' },
-                { v: 100e-6, l: '100µF' },
-                { v: 470e-6, l: '470µF' },
-                { v: 1000e-6, l: '1000µF' },
-              ].map((c) => (
-                <button
-                  key={c.l}
-                  onClick={() => setActiveTool({ ...activeTool, value: c.v })}
-                  className={`px-1.5 py-0.5 rounded text-[11px] font-mono ${
-                    activeTool.value === c.v ? 'bg-blue-500 text-white font-bold' : 'bg-slate-700 text-slate-200'
-                  }`}
-                >
-                  {c.l}
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { v: 2.62e-9, l: '2.62nF' },
+                  { v: 10e-9, l: '10nF' },
+                  { v: 10.47e-9, l: '10.47nF' },
+                  { v: 43.6e-9, l: '43.6nF' },
+                  { v: 0.1e-6, l: '0.1µF' },
+                  { v: 0.354e-6, l: '0.35µF' },
+                  { v: 1e-6, l: '1µF' },
+                  { v: 2.34e-6, l: '2.34µF' },
+                  { v: 10e-6, l: '10µF' },
+                  { v: 22e-6, l: '22µF' },
+                  { v: 26.64e-6, l: '26.6µF' },
+                  { v: 470e-6, l: '470µF' },
+                ].map((c) => (
+                  <button
+                    key={c.l}
+                    onClick={() => setActiveTool({ ...activeTool, value: c.v })}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                      activeTool.value === c.v ? 'bg-blue-500 text-white font-bold' : 'bg-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {c.l}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-slate-400">Custom (µF):</span>
+                <input
+                  type="number"
+                  min={0.0001}
+                  step="any"
+                  value={Number((activeTool.value * 1e6).toFixed(5))}
+                  onChange={(e) =>
+                    setActiveTool({ ...activeTool, value: Math.max(1e-10, (Number(e.target.value) || 0.01) * 1e-6) })
+                  }
+                  className="w-24 bg-slate-900 border border-slate-600 rounded px-1.5 py-0.5 font-mono text-[11px] text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTool.type === 'inductor' && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { v: 22e-6, l: '22µH' },
+                  { v: 47e-6, l: '47µH' },
+                  { v: 100e-6, l: '100µH' },
+                  { v: 220e-6, l: '220µH' },
+                  { v: 470e-6, l: '470µH' },
+                  { v: 1e-3, l: '1mH' },
+                  { v: 10e-3, l: '10mH' },
+                ].map((ind) => (
+                  <button
+                    key={ind.l}
+                    onClick={() => setActiveTool({ ...activeTool, value: ind.v })}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                      activeTool.value === ind.v ? 'bg-lime-500 text-slate-950 font-bold' : 'bg-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {ind.l}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-slate-400">Custom (µH):</span>
+                <input
+                  type="number"
+                  min={0.1}
+                  step="any"
+                  value={Number((activeTool.value * 1e6).toFixed(2))}
+                  onChange={(e) =>
+                    setActiveTool({ ...activeTool, value: Math.max(1e-7, (Number(e.target.value) || 22) * 1e-6) })
+                  }
+                  className="w-24 bg-slate-900 border border-slate-600 rounded px-1.5 py-0.5 font-mono text-[11px] text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          {(activeTool.type === 'npn_sl100' || activeTool.type === 'pnp_sk100') && (
+            <div className="space-y-1">
+              <div className="text-[10px] text-slate-400">Transistor β (hFE) — Pins: C → B → E:</div>
+              <div className="flex flex-wrap gap-1">
+                {[150, 240, 250, 280].map((b) => (
+                  <button
+                    key={b}
+                    onClick={() => setActiveTool({ ...activeTool, value: b })}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                      activeTool.value === b ? 'bg-cyan-500 text-slate-950 font-bold' : 'bg-slate-700 text-slate-200'
+                    }`}
+                  >
+                    β={b}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -294,11 +399,11 @@ export const ComponentTray: React.FC<ComponentTrayProps> = ({
               <label className="text-[11px] text-slate-300">Ohms:</label>
               <input
                 type="number"
-                min={1}
-                step={10}
+                min={0.5}
+                step="any"
                 value={selectedComponent.value}
                 onChange={(e) =>
-                  onUpdateComponent(selectedComponent.id, { value: Math.max(1, Number(e.target.value) || 1) })
+                  onUpdateComponent(selectedComponent.id, { value: Math.max(0.5, Number(e.target.value) || 1) })
                 }
                 className="w-full bg-slate-900 border border-slate-600 rounded px-2 py-0.5 font-mono text-white"
               />
@@ -310,12 +415,51 @@ export const ComponentTray: React.FC<ComponentTrayProps> = ({
               <label className="text-[11px] text-slate-300">µF:</label>
               <input
                 type="number"
-                min={0.01}
-                step={1}
-                value={Number((selectedComponent.value * 1e6).toFixed(3))}
+                min={0.0001}
+                step="any"
+                value={Number((selectedComponent.value * 1e6).toFixed(5))}
                 onChange={(e) =>
                   onUpdateComponent(selectedComponent.id, {
-                    value: Math.max(1e-9, (Number(e.target.value) || 1) * 1e-6),
+                    value: Math.max(1e-10, (Number(e.target.value) || 0.01) * 1e-6),
+                  })
+                }
+                className="w-full bg-slate-900 border border-slate-600 rounded px-2 py-0.5 font-mono text-white"
+              />
+            </div>
+          )}
+
+          {selectedComponent.type === 'inductor' && (
+            <div className="flex items-center gap-2">
+              <label className="text-[11px] text-slate-300">µH:</label>
+              <input
+                type="number"
+                min={0.1}
+                step="any"
+                value={Number((selectedComponent.value * 1e6).toFixed(2))}
+                onChange={(e) =>
+                  onUpdateComponent(selectedComponent.id, {
+                    value: Math.max(1e-7, (Number(e.target.value) || 22) * 1e-6),
+                  })
+                }
+                className="w-full bg-slate-900 border border-slate-600 rounded px-2 py-0.5 font-mono text-white"
+              />
+            </div>
+          )}
+
+          {(selectedComponent.type === 'npn_sl100' ||
+            selectedComponent.type === 'pnp_sk100' ||
+            selectedComponent.type === 'npn_tip122') && (
+            <div className="flex items-center gap-2">
+              <label className="text-[11px] text-slate-300">β (hFE):</label>
+              <input
+                type="number"
+                min={10}
+                max={2000}
+                step={5}
+                value={Math.round(selectedComponent.value || 150)}
+                onChange={(e) =>
+                  onUpdateComponent(selectedComponent.id, {
+                    value: Math.max(10, Number(e.target.value) || 150),
                   })
                 }
                 className="w-full bg-slate-900 border border-slate-600 rounded px-2 py-0.5 font-mono text-white"

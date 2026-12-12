@@ -287,6 +287,15 @@ export function paintCroCanvas(canvas: HTMLCanvasElement, cro: CroState, simResu
         '#eab308'
       );
     }
+    const f = simResult.measuredFreqCh2Hz ?? simResult.measuredFreqCh1Hz;
+    if (f) {
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
+      ctx.fillRect(W - 148, 8, 140, 22);
+      ctx.fillStyle = '#09090b';
+      ctx.font = 'bold 12px monospace';
+      const fLabel = f >= 1e3 ? `${(f / 1e3).toFixed(2)} kHz` : `${f.toFixed(1)} Hz`;
+      ctx.fillText(`GOS-630FC ${fLabel}`, W - 142, 23);
+    }
   }
 }
 
@@ -307,21 +316,21 @@ export function paintRpsFaceCanvas(
   ctx.lineWidth = 3;
   ctx.strokeRect(10, 10, W - 20, H - 20);
 
-  // SS LAB blue oval
-  ctx.strokeStyle = '#1d4ed8';
+  // Aplab green oval
+  ctx.strokeStyle = '#15803d';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.ellipse(66, 38, 40, 15, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#1d4ed8';
-  ctx.font = 'bold 15px sans-serif';
+  ctx.fillStyle = '#15803d';
+  ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SS LAB', 66, 39);
+  ctx.fillText('Aplab', 66, 39);
 
   ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 12.5px sans-serif';
-  ctx.fillText('DUAL CHANNEL REGULATED POWER SUPPLY  SRPS-30V-1A', 345, 39);
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText('REGULATED DC POWER SUPPLY  TD3202M (0–32V, 2A)', 345, 39);
 
   // Inner meter frame
   ctx.strokeStyle = '#475569';
@@ -428,17 +437,23 @@ export function paintSigGenFaceCanvas(canvas: HTMLCanvasElement, sig: SigGenStat
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#fbbf24';
-  ctx.font = 'bold 16px sans-serif';
-  ctx.fillText('1 MHz FUNCTION GENERATOR', 22, 34);
+  ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('PHYSITECH 3 MHz FUNCTION GEN', 22, 34);
 
-  ctx.fillStyle = '#071a12';
+  ctx.fillStyle = '#a3b82e';
   ctx.fillRect(22, 48, W - 44, 78);
-  ctx.fillStyle = sig.powerOn ? '#34d399' : '#14532d';
-  ctx.font = 'bold 26px monospace';
-  ctx.fillText(`${sig.frequency} Hz`, 34, 82);
-  ctx.fillStyle = sig.powerOn ? '#38bdf8' : '#1e3a8a';
-  ctx.font = 'bold 20px monospace';
-  ctx.fillText(`${sig.amplitudeVpp.toFixed(2)} Vp-p  (${sig.waveform.toUpperCase()})`, 34, 110);
+  ctx.fillStyle = sig.powerOn ? '#0f172a' : '#365314';
+  ctx.font = 'bold 24px monospace';
+  const fTxt =
+    sig.frequency >= 1e6
+      ? `${(sig.frequency / 1e6).toFixed(3)} MHz`
+      : sig.frequency >= 1e3
+      ? `${(sig.frequency / 1e3).toFixed(3)} kHz`
+      : `${sig.frequency} Hz`;
+  ctx.fillText(`FREQ: ${fTxt}`, 34, 82);
+  ctx.font = 'bold 18px monospace';
+  const aTxt = sig.amplitudeVpp < 1 ? `${Math.round(sig.amplitudeVpp * 1000)}mV` : `${sig.amplitudeVpp.toFixed(2)}V`;
+  ctx.fillText(`AMP: ${aTxt}  ${sig.waveform.toUpperCase()}`, 34, 110);
 }
 
 export function paintDrbFaceCanvas(canvas: HTMLCanvasElement, drb: DrbState): void {
